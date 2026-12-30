@@ -7,7 +7,7 @@ Search, filter and sort every GitHub repository from 1,000 stars, with tags and 
 <a href="https://t-ai-labs.github.io/awesome-github/"><img src="site/og.jpg" width="880" alt="The Awesome GitHub site: filters on the left and a ranked table of repositories with stars, forks and last push"></a>
 
 - **Tags** for kind (library, command line tool, server, UI component, agent skill, game, …), area (databases, security, AI, …) and platform, derived from the name, the description and the topics.
-- **Filters** for language, license, archived repositories and forks, and sliders for stars, new stars, last push, year of creation, forks and open issues.
+- **Tabs** for each kind of repository, and **filters** for area, platform, language, license, archived repositories and forks, and sliders for stars, new stars, last push, year of creation, forks and open issues.
 - **Sort orders** such as trending, commits in the last 12 weeks, stars per day since creation, open and closed issues, forks per star and size. Trending today, this week and this month need daily snapshots from that long ago. Once there is a week of them, the list opens with this week's trending.
 - **Views**: cards, a list with descriptions and tags, or a compact table with one line per repository.
 - Every search has its own address, so it can be bookmarked and shared.

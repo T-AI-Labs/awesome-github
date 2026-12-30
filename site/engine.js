@@ -108,6 +108,7 @@ export const search = (data, filters, span) => {
   const ranges = Object.entries(rangesOf(data, span))
   const found = []
   const counts = {
+    anyKind: 0,
     kind: new Uint32Array(32),
     area: new Uint32Array(32),
     platform: new Uint32Array(32),
@@ -117,6 +118,7 @@ export const search = (data, filters, span) => {
   }
 
   const count = (facet, i) => {
+    if (facet === 'kind') counts.anyKind++
     if (facet === 'language' || facet === 'license') {
       counts[facet][data[facet][i]]++
       return

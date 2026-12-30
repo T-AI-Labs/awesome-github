@@ -67,6 +67,14 @@ test('ranges, dates and flags', () => {
   assert.deepEqual(find({ topic: 'unknown' }).found, [])
 })
 
+test('the number for every kind ignores the picked kind but not the other filters', () => {
+  const kind = new Set([core.tags.find(({ group }) => group === 'kind').id])
+
+  assert.equal(find().counts.anyKind, core.names.length)
+  assert.equal(find({ kind }).counts.anyKind, core.names.length)
+  assert.equal(find({ kind, stars: [5000, null] }).counts.anyKind, find({ stars: [5000, null] }).found.length)
+})
+
 test('a range counts its own steps as if it were not set', () => {
   const { found, counts } = find({ stars: [5000, null] })
 

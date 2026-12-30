@@ -26,6 +26,7 @@ let list = []
 let counts
 let sortOpen = false
 let view = 'list'
+let kinds = []
 const loadedOwners = new Set()
 const open = new Set()
 const shut = new Set(['license', 'forks', 'issues', 'platform'])
@@ -233,6 +234,20 @@ const drawRows = () => {
   $('more').textContent = `Show ${Math.min(PAGE, list.length - shown)} more of ${full.format(list.length - shown)}`
 }
 
+const drawTabs = () => {
+  const row = $('tabs-row')
+  const scrolled = row.scrollLeft
+
+  row.innerHTML = [{ id: '', name: 'All', count: counts.anyKind }, ...kinds.map(({ id, name, bit }) => ({ id, name, count: counts.kind[bit] }))].map(({ id, name, count }) => {
+    const isCurrent = id === '' ? filters.kind.size === 0 : filters.kind.has(id)
+
+    return `<button type="button" class="tab" data-tab="${id}" aria-pressed="${isCurrent}"${count === 0 && !isCurrent ? ' disabled' : ''}>${escape(name)} <small>${short.format(count)}</small></button>`
+  }).join('')
+
+  const { offsetLeft, offsetWidth } = row.querySelector('[aria-pressed="true"]')
+  row.scrollLeft = Math.min(Math.max(scrolled, offsetLeft + offsetWidth + 40 - row.clientWidth), offsetLeft - 40)
+}
+
 const section = (id, name, isActive, body) => `<section class="facet${shut.has(id) && !isActive ? ' is-shut' : ''}">
   <h3><button type="button" data-fold="${id}" aria-expanded="${!shut.has(id) || isActive}"><span class="chevron" aria-hidden="true"></span>${escape(name)}</button>${isActive ? `<button type="button" class="text-button" data-clear="${id}">Clear</button>` : ''}</h3>
   <div class="facet-body">${body}</div>
@@ -305,7 +320,8 @@ const drawBar = () => {
   const current = activeSort()
 
   $('count').innerHTML = `<strong>${full.format(list.length)}</strong> ${list.length === 1 ? 'repository' : 'repositories'}`
-  $('active').innerHTML = chips.map(([key, value, label]) => `<button type="button" class="chip" data-drop="${key}" data-value="${escape(value)}" aria-label="Remove ${escape(label)}">${escape(label)}<span aria-hidden="true">×</span></button>`).join('')
+  // A single kind is already visible as the current tab.
+  $('active').innerHTML = chips.filter(([key]) => key !== 'kind' || filters.kind.size > 1).map(([key, value, label]) => `<button type="button" class="chip" data-drop="${key}" data-value="${escape(value)}" aria-label="Remove ${escape(label)}">${escape(label)}<span aria-hidden="true">×</span></button>`).join('')
   $('reset').hidden = chips.length === 0
   $('filter-count').textContent = chips.length || ''
   $('sort-label').textContent = SORTS[current].name
@@ -328,6 +344,7 @@ const update = ({ keepShown = false } = {}) => {
   drawBar()
   drawFacets()
   drawRows()
+  drawTabs()
 }
 
 const clear = key => {
@@ -349,6 +366,18 @@ const setSort = id => {
   sort = id
   update()
 }
+
+const pickTab = id => {
+  filters.kind = new Set(id === '' || (filters.kind.size === 1 && filters.kind.has(id)) ? [] : [id])
+  update()
+  $('tabs-row').querySelector(`[data-tab="${id}"]`).focus({ preventScroll: true })
+
+  const past = document.querySelector('.hero').getBoundingClientRect().bottom - stickyTop()
+  if (past < 0) scrollBy({ top: past, behavior: 'instant' })
+}
+
+const stickyTop = () => parseFloat(getComputedStyle($('tabs')).top)
+const markStuck = () => $('tabs').classList.toggle('is-stuck', $('tabs').getBoundingClientRect().top <= stickyTop())
 
 const showSorts = visible => {
   sortOpen = visible
@@ -436,6 +465,12 @@ const listen = () => {
     })
   }
 
+  $('tabs-row').addEventListener('click', event => {
+    const tab = event.target.closest('[data-tab]')
+    if (tab !== null) pickTab(tab.dataset.tab)
+  })
+  addEventListener('scroll', markStuck, { passive: true })
+
   $('head').addEventListener('click', event => {
     const button = event.target.closest('[data-sort]')
     if (button !== null) setSort(button.dataset.sort)
@@ -496,6 +531,10 @@ const load = async name => {
 try {
   const text = load('text')
   data = prepare(await load('core'))
+
+  const sizes = data.tags.map(() => 0)
+  for (const index of data.tagged.flat()) sizes[index]++
+  kinds = data.tags.map((tag, index) => ({ ...tag, size: sizes[index] })).filter(({ group }) => group === 'kind').sort((a, b) => b.size - a.size)
 
   readUrl()
   $('search').value = filters.q
