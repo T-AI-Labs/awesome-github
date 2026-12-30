@@ -101,11 +101,17 @@ button { cursor: pointer; }
 .updated::before { content: ""; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--muted); }
 .icon-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px; padding: 0 8px; font-size: 13px; text-decoration: none; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--ink-2); }
 .icon-button:hover { border-color: var(--line-strong); color: var(--ink); }
-.site-menu { position: relative; }
-.site-menu summary { list-style: none; cursor: pointer; }
+.brand-box { position: relative; display: flex; flex: none; align-items: center; gap: 4px; }
+.site-menu summary { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; color: var(--muted); list-style: none; cursor: pointer; }
 .site-menu summary::-webkit-details-marker { display: none; }
-.site-menu[open] summary { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--ink); }
+.site-menu summary:hover, .site-menu[open] summary { background: var(--surface-2); color: var(--ink); }
+.site-menu[open] summary svg { transform: rotate(180deg); }
+.site-menu nav { left: 0; right: auto; }
 .site-menu nav a { font-size: 13.5px; text-decoration: none; }
+.site-menu .site-item { align-items: center; justify-content: flex-start; gap: 10px; font-weight: 600; }
+.site-item small { display: block; font-weight: 400; }
+.site-item[aria-current]::after { content: ""; width: 5px; height: 10px; margin: -4px 4px 0 auto; border: solid var(--accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.site-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .site-menu .is-page, .site-menu .is-github { display: none; }
 
 main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
@@ -342,6 +348,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); }
   .top-inner { gap: 12px; }
   .brand span, .pick span, .wide { display: none; }
+  .site-menu summary { width: 32px; height: 32px; }
   .site-menu .is-github { display: flex; }
   body:has(.hero)::before, body:has(.hero)::after, .pulse { display: none; }
   .bar { position: relative; flex-wrap: wrap; }
