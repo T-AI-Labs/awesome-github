@@ -692,7 +692,7 @@ $('theme').addEventListener('click', () => {
 })
 
 const load = async name => {
-  const response = await fetch(`data/${name}.json`)
+  const response = await fetch(`data/${name}.json${new URL(import.meta.url).search}`)
   if (!response.ok) throw new Error(`${name}.json: HTTP ${response.status}`)
 
   return response.json()

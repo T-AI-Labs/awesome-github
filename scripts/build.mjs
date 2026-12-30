@@ -2,6 +2,7 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 
 import { compile, tagsOf } from './tags.mjs'
+import { addVersion, versionOf } from './version.mjs'
 
 const DAY = 86_400_000
 const GAINS = { day: { back: 1, slack: 0 }, week: { back: 7, slack: 1 }, month: { back: 30, slack: 3 } }
@@ -69,12 +70,19 @@ await rm('public', { recursive: true, force: true })
 await mkdir('public/data', { recursive: true })
 await cp('site', 'public', { recursive: true })
 
-for (const [name, data] of Object.entries({ core, text })) {
-  const json = JSON.stringify(data)
+const files = { core: JSON.stringify(core), text: JSON.stringify(text) }
 
+for (const [name, json] of Object.entries(files)) {
   await writeFile(`public/data/${name}.json`, json)
   console.log(`${name}.json: ${(json.length / 1e6).toFixed(1)} MB, ${(gzipSync(json).length / 1e6).toFixed(1)} MB compressed`)
 }
+
+// Browsers keep files for ten minutes after a release. A shared version keeps old and new ones from mixing.
+const page = Object.fromEntries(await Promise.all(['index.html', 'app.js', 'engine.js', 'style.css', 'pulse.js'].map(async file => [file, await readFile(`site/${file}`, 'utf8')])))
+const version = versionOf([...Object.values(files), ...Object.values(page)])
+
+await writeFile('public/index.html', addVersion(page['index.html'], ['style.css', 'data/core.json', 'app.js', 'pulse.js'], version))
+await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js'], version))
 
 const untagged = core.tagged.filter(tags => tags.length === 0).length
 console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}`)
