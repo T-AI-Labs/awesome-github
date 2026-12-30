@@ -12,7 +12,7 @@ Search, filter and sort every GitHub repository from 1,000 stars, with tags and 
 - **Views**: cards, a list with descriptions and tags, or a compact table with one line per repository. Both tables let you choose, drag and reorder their columns, and the browser remembers it.
 - Every search has its own address, so it can be bookmarked and shared.
 
-It is a static site: the browser loads the whole list once and does the rest itself. The list is collected again every night, and the numbers of the 10,000 most watched repositories are refreshed about every hour.
+It is a static site: the browser loads the whole list once and does the rest itself. The list is collected again every night, and the numbers of the 10,000 most watched repositories are refreshed several times a day.
 
 ## Run it
 
@@ -41,7 +41,7 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 | `scripts/build.mjs` | Adds tags and star gains and writes the compact lists the site loads. |
 | `site/engine.js` | Search, filters, counts and sort orders. |
 
-The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. Every hour in between it refreshes stars, forks, open issues and last pushes of the 8,000 repositories with the most stars and the 2,000 others that grow fastest. A push builds the site from the last collection.
+The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. Several times a day it refreshes stars, forks, open issues and last pushes of the 8,000 repositories with the most stars and the 2,000 others that grow fastest. A push builds the site from the last collection.
 
 A few organizations, such as Shopify and LinkedIn, only allow known IP addresses for requests with a token. Their public repositories are read without one, through GitHub's public search. It has no commits or closed issues, so these repositories come last in those sort orders, and their open issues include pull requests. The log of each run says how many there are.
 

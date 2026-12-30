@@ -8,7 +8,7 @@ on:
       - data/history/**
   schedule:
     - cron: "23 3 * * *"
-    # Hourly runs only refresh the numbers of the most watched repositories. They pause while the collection runs.
+    # These runs only refresh the numbers of the most watched repositories. GitHub skips many of them, so expect one every few hours.
     - cron: "53 0-2,5-23 * * *"
   workflow_dispatch:
     inputs:
@@ -21,6 +21,8 @@ permissions: {}
 concurrency:
   group: publish
   cancel-in-progress: false
+  # Without this, a push that waits behind a refresh would replace a waiting nightly collection.
+  queue: max
 
 jobs:
   build:
