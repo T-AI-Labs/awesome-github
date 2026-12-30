@@ -1,0 +1,12 @@
+{
+  "name": "awesome-github",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "collect": "node scripts/collect.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs public",
+    "test": "node --test"
+  }
+}

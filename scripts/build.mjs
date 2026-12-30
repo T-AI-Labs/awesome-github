@@ -1,0 +1,76 @@
+import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { gzipSync } from 'node:zlib'
+
+import { compile, tagsOf } from './tags.mjs'
+
+const DAY = 86_400_000
+const GAINS = { day: { back: 1, slack: 0 }, week: { back: 7, slack: 1 }, month: { back: 30, slack: 3 } }
+
+const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
+const dayOf = date => Math.round(Date.parse(date) / DAY)
+const countsOf = values => values.reduce((counts, value) => counts.set(value, (counts.get(value) ?? 0) + 1), new Map())
+const byCount = values => [...countsOf(values)].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([value]) => value)
+const withoutEmojiCodes = text => text.replace(/(?<![\w:]):[a-z][a-z0-9_+-]+:(?![\w:])/g, '').trim()
+const indexOf = list => new Map(list.map((value, index) => [value, index]))
+
+const { collected, minStars, repos } = await readJson('results/repos.json')
+const groups = await readJson('data/tags.json')
+const rules = compile(groups)
+
+const languages = byCount(repos.map(repo => repo.language))
+const licenses = byCount(repos.map(repo => repo.license))
+const topics = byCount(repos.flatMap(repo => repo.topics))
+const [languageAt, licenseAt, topicAt, ruleAt] = [languages, licenses, topics, rules.map(rule => rule.id)].map(indexOf)
+
+const today = dayOf(collected.slice(0, 10))
+const snapshots = (await readdir('data/history')).map(file => ({ file, day: dayOf(file.slice(0, 10)) }))
+const gains = {}
+
+for (const [span, { back, slack }] of Object.entries(GAINS)) {
+  const near = snapshots.filter(({ day }) => Math.abs(today - back - day) <= slack).sort((a, b) => Math.abs(today - back - a.day) - Math.abs(today - back - b.day))[0]
+  if (near === undefined) continue
+
+  const before = await readJson(`data/history/${near.file}`)
+  gains[span] = repos.map(({ id, stars }) => before[id] === undefined ? null : stars - before[id])
+}
+
+const core = {
+  collected,
+  minStars,
+  groups: groups.map(({ id, name }) => ({ id, name })),
+  tags: rules.map(({ id, name, group }) => ({ id, name, group })),
+  languages,
+  licenses,
+  names: repos.map(repo => repo.name),
+  stars: repos.map(repo => repo.stars),
+  forks: repos.map(repo => repo.forks),
+  issues: repos.map(repo => repo.issues),
+  size: repos.map(repo => repo.size),
+  created: repos.map(repo => dayOf(repo.created)),
+  pushed: repos.map(repo => dayOf(repo.pushed)),
+  language: repos.map(repo => languageAt.get(repo.language)),
+  license: repos.map(repo => licenseAt.get(repo.license)),
+  flags: repos.map(repo => Number(repo.archived) + 2 * Number(repo.fork) + 4 * Number(repo.template)),
+  tagged: repos.map(repo => tagsOf(repo, rules).map(id => ruleAt.get(id))),
+  gains
+}
+const text = {
+  topics,
+  topicsOf: repos.map(repo => repo.topics.map(topic => topicAt.get(topic))),
+  descriptions: repos.map(repo => withoutEmojiCodes(repo.description)),
+  homepages: repos.map(repo => /^https?:\/\//i.test(repo.homepage) ? repo.homepage : '')
+}
+
+await rm('public', { recursive: true, force: true })
+await mkdir('public/data', { recursive: true })
+await cp('site', 'public', { recursive: true })
+
+for (const [name, data] of Object.entries({ core, text })) {
+  const json = JSON.stringify(data)
+
+  await writeFile(`public/data/${name}.json`, json)
+  console.log(`${name}.json: ${(json.length / 1e6).toFixed(1)} MB, ${(gzipSync(json).length / 1e6).toFixed(1)} MB compressed`)
+}
+
+const untagged = core.tagged.filter(tags => tags.length === 0).length
+console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}`)

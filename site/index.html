@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Awesome GitHub: Search, Filter and Sort GitHub Repositories</title>
+  <meta name="description" content="Every GitHub repository from 1,000 stars, with tags, filters and sort orders that GitHub's own search does not have.">
+  <meta name="color-scheme" content="dark light">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="data/core.json" as="fetch" crossorigin>
+  <script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t } catch {}</script>
+</head>
+<body>
+  <a class="skip" href="#results">Skip to the list</a>
+
+  <header class="top">
+    <div class="top-inner">
+      <a class="brand" href="./" aria-label="Awesome GitHub, home"><img src="favicon.svg" width="24" height="24" alt=""><span>Awesome GitHub</span></a>
+      <div class="search" role="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="Search names, descriptions and topics" aria-label="Search repositories" autocomplete="off" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <button class="icon-button" id="theme" type="button" aria-label="Switch between light and dark"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2v14a7 7 0 0 0 0-14Z" fill="currentColor" fill-rule="evenodd"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Search, filter and sort GitHub repositories</h1>
+      <p id="intro">Every repository from 1,000 stars, with tags, filters and sort orders that GitHub's own search does not have.</p>
+    </section>
+
+    <div class="shop">
+      <aside class="facets" id="facets" aria-label="Filters">
+        <div class="facets-head">
+          <h2>Filters</h2>
+          <button class="text-button" id="reset" type="button" hidden>Clear all</button>
+          <button class="icon-button facets-close" id="facets-close" type="button" aria-label="Close filters">×</button>
+        </div>
+        <div id="facet-list"></div>
+        <button class="button primary facets-done" id="facets-done" type="button">Show results</button>
+      </aside>
+
+      <section class="results" id="results" aria-label="Results">
+        <div class="bar">
+          <button class="button filters-open" id="facets-open" type="button" aria-controls="facets">Filters <small id="filter-count"></small></button>
+          <p class="count" id="count" role="status" aria-live="polite">Loading the list…</p>
+          <label class="sort"><span>Sort</span><select id="sort"></select></label>
+          <button class="icon-button" id="direction" type="button"></button>
+        </div>
+        <div class="active" id="active"></div>
+        <div class="frame">
+          <table class="ranking">
+            <thead><tr id="head"></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p class="empty" id="empty" hidden>No repository fits all of these filters. Remove one of them above.</p>
+        <button class="button more" id="more" type="button" hidden></button>
+      </section>
+    </div>
+  </main>
+
+  <footer class="bottom">
+    <p>Not affiliated with, endorsed by or sponsored by GitHub. Names and descriptions belong to their authors. Tags are derived from names, descriptions and topics by fixed rules, so some are wrong or missing. <span id="collected"></span></p>
+  </footer>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>
