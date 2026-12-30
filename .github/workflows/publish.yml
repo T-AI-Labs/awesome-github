@@ -8,8 +8,8 @@ on:
       - data/history/**
   schedule:
     - cron: "23 3 * * *"
-    # These runs only refresh the numbers of the most watched repositories. GitHub skips many of them, so expect one every few hours.
-    - cron: "53 0-2,5-23 * * *"
+    # These runs only refresh the numbers of the most watched repositories. GitHub often starts scheduled runs hours late.
+    - cron: "23 9,15,21 * * *"
   workflow_dispatch:
     inputs:
       refresh:
@@ -33,7 +33,7 @@ jobs:
     # GITHUB_TOKEN has 1,000 GraphQL points an hour and a collection needs about 1,700, so it waits for the next hour once.
     timeout-minutes: 240
     env:
-      REFRESH: ${{ github.event.schedule == '53 0-2,5-23 * * *' || inputs.refresh == true }}
+      REFRESH: ${{ github.event.schedule == '23 9,15,21 * * *' || inputs.refresh == true }}
     steps:
       # Main as it is now: a run waits for the one before, whose snapshot commit it builds on.
       - uses: actions/checkout@v7
