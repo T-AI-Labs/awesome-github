@@ -139,8 +139,8 @@ const textOf = text => text === '' ? '<i>–</i>' : `<span title="${escape(text)
 const tagsOf = (i, group) => textOf(data.tagged[i].map(index => data.tags[index]).filter(tag => tag.group === group).map(({ name }) => name).join(', '))
 
 const COLUMNS = {
-  kind: { name: 'Kind', isText: true, cell: i => tagsOf(i, 'kind') },
-  area: { name: 'Area', isText: true, cell: i => tagsOf(i, 'area') },
+  kind: { name: 'Type', isText: true, cell: i => tagsOf(i, 'kind') },
+  area: { name: 'Category', isText: true, cell: i => tagsOf(i, 'area') },
   language: { name: 'Language', isText: true, cell: i => textOf(data.languages[data.language[i]]) },
   license: { name: 'License', isText: true, cell: i => textOf(data.license[i] === data.licenses.indexOf('') ? '' : licenseName(data.licenses[data.license[i]])) },
   stars: { name: 'Stars', cell: i => numberOf(data.stars[i]) },
@@ -406,7 +406,7 @@ const drawBar = () => {
   const current = activeSort()
 
   $('count').innerHTML = `<strong>${full.format(list.length)}</strong> ${list.length === 1 ? 'repository' : 'repositories'}`
-  // A single kind is already visible as the current tab.
+  // A single type is already visible as the current tab.
   $('active').innerHTML = chips.filter(([key]) => key !== 'kind' || filters.kind.size > 1).map(([key, value, label]) => `<button type="button" class="chip" data-drop="${key}" data-value="${escape(value)}" aria-label="Remove ${escape(label)}">${escape(label)}<span aria-hidden="true">×</span></button>`).join('')
   $('reset').hidden = chips.length === 0
   $('filter-count').textContent = chips.length || ''

@@ -8,7 +8,7 @@ const day = date => Date.parse(date) / 86_400_000
 const core = {
   collected: '2026-12-30T08:00:00.000Z',
   minStars: 1000,
-  groups: [{ id: 'kind', name: 'Kind' }, { id: 'area', name: 'Area' }, { id: 'platform', name: 'Platform' }],
+  groups: [{ id: 'kind', name: 'Type' }, { id: 'area', name: 'Category' }, { id: 'platform', name: 'Platform' }],
   tags: [{ id: 'cli', name: 'CLI', group: 'kind' }, { id: 'library', name: 'Library', group: 'kind' }, { id: 'database', name: 'Databases', group: 'area' }, { id: 'linux', name: 'Linux', group: 'platform' }],
   languages: ['Go', 'Rust', ''],
   licenses: ['MIT', ''],
