@@ -1,7 +1,8 @@
 import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, rangesOf, search, SORTS, sortsFor, spanOf, suggestTopics } from './engine.js'
 
 const DAY = 86_400_000
-const PAGE = 50
+const PAGE = 48
+const AUTOMATIC = PAGE * 6
 const SHORT = 8
 const ROW_TAGS = 4
 const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
@@ -23,6 +24,7 @@ let filters = emptyFilters()
 let sort = ''
 let reversed = false
 let shown = PAGE
+let loadUntil = AUTOMATIC
 let list = []
 let counts
 let sortOpen = false
@@ -284,6 +286,33 @@ const drawColumnMenu = () => {
   }).join('')
 }
 
+const moreWatcher = new IntersectionObserver(entries => { if (entries.at(-1).isIntersecting && shown < loadUntil) showMore() }, { rootMargin: '600px' })
+
+const drawMore = () => {
+  const left = list.length - shown
+
+  $('more').hidden = left <= 0
+  $('more').textContent = `Show more (${full.format(left)} left)`
+  // The watcher only reports changes, so it starts over to notice a button that is still in reach.
+  moreWatcher.unobserve($('more'))
+  moreWatcher.observe($('more'))
+}
+
+const showMore = () => {
+  const from = shown
+  const next = list.slice(from, from + PAGE)
+
+  shown += PAGE
+  if (view === 'cards') $('grid').insertAdjacentHTML('beforeend', next.map(cardOf).join(''))
+  else {
+    const shownColumns = columns()
+
+    $('rows').insertAdjacentHTML('beforeend', next.map((i, index) => rowOf(i, from + index + 1, shownColumns)).join(''))
+    fitTable()
+  }
+  drawMore()
+}
+
 const drawRows = () => {
   const visible = list.slice(0, shown)
 
@@ -292,8 +321,6 @@ const drawRows = () => {
   $('frame').hidden = view === 'cards' || list.length === 0
   $('frame').className = `frame is-${view}`
   $('empty').hidden = list.length > 0
-  $('more').hidden = list.length <= shown
-  $('more').textContent = `Show ${Math.min(PAGE, list.length - shown)} more of ${full.format(list.length - shown)}`
 
   if (view === 'cards') {
     $('grid').innerHTML = visible.map(cardOf).join('')
@@ -306,6 +333,7 @@ const drawRows = () => {
     $('rows').innerHTML = visible.map((i, index) => rowOf(i, index + 1, shownColumns)).join('')
     fitTable()
   }
+  drawMore()
   drawColumnMenu()
 }
 
@@ -440,7 +468,7 @@ const update = ({ keepShown = false } = {}) => {
 
   counts = result.counts
   list = order(data, filters, result.found, activeSort(), reversed)
-  if (!keepShown) shown = PAGE
+  if (!keepShown) [shown, loadUntil] = [PAGE, AUTOMATIC]
   writeUrl()
   drawBar()
   drawFacets()
@@ -724,7 +752,10 @@ const listen = () => {
     buttons.at((buttons.indexOf(document.activeElement) + step) % buttons.length).focus()
   })
   document.addEventListener('click', event => { if (sortOpen && !event.target.closest('#sort-pick')) showSorts(false) })
-  $('more').addEventListener('click', () => { shown += PAGE; drawRows() })
+  $('more').addEventListener('click', () => {
+    loadUntil = shown + AUTOMATIC
+    showMore()
+  })
   $('reset').addEventListener('click', () => { filters = emptyFilters(); $('search').value = topicText = ''; update() })
   $('facets-open').addEventListener('click', () => showFilters(true))
   for (const id of ['facets-close', 'facets-done', 'scrim']) $(id).addEventListener('click', () => showFilters(false))
