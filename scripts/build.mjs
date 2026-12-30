@@ -14,7 +14,7 @@ const byCount = values => [...countsOf(values)].sort((a, b) => b[1] - a[1] || (a
 const withoutEmojiCodes = text => text.replace(/(?<![\w:]):[a-z][a-z0-9_+-]+:(?![\w:])/g, '').trim()
 const indexOf = list => new Map(list.map((value, index) => [value, index]))
 
-const { collected, minStars, repos } = await readJson('results/repos.json')
+const { collected, refreshed = collected, minStars, repos } = await readJson('results/repos.json')
 const groups = await readJson('data/tags.json')
 const rules = compile(groups)
 
@@ -32,7 +32,7 @@ for (const [span, { back, slack }] of Object.entries(GAINS)) {
   if (near === undefined) continue
 
   const before = await readJson(`data/history/${near.file}`)
-  gains[span] = repos.map(({ id, stars }) => before[id] === undefined ? null : stars - before[id])
+  gains[span] = repos.map(({ id, stars, nightly = stars }) => before[id] === undefined ? null : nightly - before[id])
 }
 
 // Repositories found without signing in lack these numbers.
@@ -40,6 +40,7 @@ const extras = Object.fromEntries(['closed', 'commits'].filter(key => repos.some
 
 const core = {
   collected,
+  refreshed,
   minStars,
   groups: groups.map(({ id, name }) => ({ id, name })),
   tags: rules.map(({ id, name, group }) => ({ id, name, group })),

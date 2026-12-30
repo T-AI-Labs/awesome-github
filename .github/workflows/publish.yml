@@ -8,7 +8,13 @@ on:
       - data/history/**
   schedule:
     - cron: "23 3 * * *"
+    # Hourly runs only refresh the numbers of the most watched repositories. They pause while the collection runs.
+    - cron: "53 0-2,5-23 * * *"
   workflow_dispatch:
+    inputs:
+      refresh:
+        description: Only refresh the numbers of the most watched repositories
+        type: boolean
 
 permissions: {}
 
@@ -24,6 +30,8 @@ jobs:
       contents: write
     # GITHUB_TOKEN has 1,000 GraphQL points an hour and a collection needs about 1,700, so it waits for the next hour once.
     timeout-minutes: 240
+    env:
+      REFRESH: ${{ github.event.schedule == '53 0-2,5-23 * * *' || inputs.refresh == true }}
     steps:
       # Main as it is now: a run waits for the one before, whose snapshot commit it builds on.
       - uses: actions/checkout@v7
@@ -36,10 +44,10 @@ jobs:
 
       - run: npm test
 
-      # A push only changes code or tags, so it builds from the last collection.
+      # A push only changes code or tags, so it builds from the last collection, and a refresh updates the numbers in it.
       - name: Take the last collection
         id: last
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || env.REFRESH == 'true'
         uses: actions/cache/restore@v6
         with:
           path: results/repos.json
@@ -53,8 +61,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run collect
 
-      - name: Keep the collection for later pushes
-        if: steps.collect.outcome == 'success'
+      - name: Refresh the numbers
+        id: refresh
+        if: env.REFRESH == 'true' && steps.collect.outcome == 'skipped'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run refresh
+
+      - name: Keep the collection for later runs
+        if: steps.collect.outcome == 'success' || steps.refresh.outcome == 'success'
         uses: actions/cache/save@v6
         with:
           path: results/repos.json

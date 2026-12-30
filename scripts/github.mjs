@@ -14,8 +14,8 @@ const send = async body => {
   }
 }
 
-// Some organizations block unknown addresses such as GitHub's own runners. Their entries are null, the others are complete.
-const isHidden = ({ type, message }) => type === 'FORBIDDEN' || message.includes('IP allow list')
+// Some organizations block unknown addresses such as GitHub's own runners, and some repositories are gone. Their entries are null, the others are complete.
+const isHidden = ({ type, message }) => type === 'FORBIDDEN' || type === 'NOT_FOUND' || message.includes('IP allow list')
 
 export const hiddenOwners = new Set()
 

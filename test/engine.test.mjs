@@ -6,7 +6,8 @@ import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepa
 const day = date => Date.parse(date) / 86_400_000
 
 const core = {
-  collected: '2026-12-30T08:00:00.000Z',
+  collected: '2026-12-29T08:00:00.000Z',
+  refreshed: '2026-12-30T08:00:00.000Z',
   minStars: 1000,
   groups: [{ id: 'kind', name: 'Type' }, { id: 'area', name: 'Category' }, { id: 'platform', name: 'Platform' }],
   tags: [{ id: 'cli', name: 'CLI', group: 'kind' }, { id: 'library', name: 'Library', group: 'kind' }, { id: 'database', name: 'Databases', group: 'area' }, { id: 'linux', name: 'Linux', group: 'platform' }],

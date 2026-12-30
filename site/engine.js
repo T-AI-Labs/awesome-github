@@ -28,7 +28,7 @@ export const limitsOf = (steps, [from, to]) => [from === 0 ? null : steps[from],
 
 export const prepare = core => {
   const total = core.names.length
-  const today = Math.floor(Date.parse(core.collected) / DAY)
+  const today = Math.floor(Date.parse(core.refreshed) / DAY)
   const seen = {}
   const tags = core.tags.map(tag => ({ ...tag, bit: seen[tag.group] = (seen[tag.group] ?? -1) + 1 }))
   const years = Int16Array.from(core.created, day => new Date(day * DAY).getUTCFullYear())
