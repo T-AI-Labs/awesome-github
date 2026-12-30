@@ -41,6 +41,8 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 
 The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. A push builds the site from the last collection.
 
+A few organizations, such as Shopify and LinkedIn, only allow known IP addresses. GitHub's own servers are not among them, so these repositories are missing on the site. The log of each run says how many.
+
 ## Tags
 
 Tags follow fixed rules, so some are wrong or missing. A tag applies when one of its topics or words fits. Its `weak` signs only count when the repository would otherwise have no tag in that group.
