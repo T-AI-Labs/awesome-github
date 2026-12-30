@@ -1,11 +1,13 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 
 import { each, graphql } from './github.mjs'
+import { begin, finish, resume, saveSlice } from './progress.mjs'
 import { queryOf, SEARCH_LIMIT, slicesFor } from './slices.mjs'
 
 const minStars = Number(process.env.MIN_STARS) || 1000
 const PAGE = 50
 const PARALLEL = 8
+const PROGRESS = 'results/progress'
 
 const COUNT = 'query($q: String!) { search(query: $q, type: REPOSITORY, first: 1) { repositoryCount } }'
 const REPOS = `query($q: String!, $after: String) {
@@ -54,36 +56,49 @@ const toRepo = node => ({
 })
 
 const started = Date.now()
-const slices = await slicesFor(minStars, countOf)
+const earlier = await resume(PROGRESS, minStars)
+const slices = earlier?.slices ?? await slicesFor(minStars, countOf)
+const finished = earlier?.finished ?? new Map()
 const expected = slices.reduce((sum, { count }) => sum + count, 0)
 const cut = slices.filter(({ count }) => count > SEARCH_LIMIT)
 
 console.log(`${expected} repositories from ${minStars} stars in ${slices.length} slices, ${cut.length} of them over the search limit`)
 
-const repos = new Map()
-let done = 0
+if (earlier === null) await begin(PROGRESS, minStars, slices)
+else console.log(`Continuing the last run, ${finished.size} slices are already there`)
 
-await each(slices, async slice => {
+const repos = new Map([...finished.values()].flat().map(repo => [repo.id, repo]))
+const missing = slices.map((slice, index) => ({ slice, index })).filter(({ index }) => !finished.has(index))
+let done = finished.size
+
+await each(missing, async ({ slice, index }) => {
+  const found = []
   let after = null
 
   do {
     const { search } = await graphql(REPOS, { q: queryOf(slice), after })
 
-    for (const node of search.nodes) if (node?.databaseId) repos.set(node.databaseId, toRepo(node))
+    for (const node of search.nodes) if (node?.databaseId) found.push(toRepo(node))
     after = search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null
   } while (after !== null)
+
+  await saveSlice(PROGRESS, index, found)
+  for (const repo of found) repos.set(repo.id, repo)
 
   if (++done % 10 === 0) console.log(`${done} of ${slices.length} slices, ${repos.size} repositories, ${Math.round((Date.now() - started) / 1000)} s`)
 }, PARALLEL)
 
 const share = repos.size / expected
 console.log(`${repos.size} of ${expected} repositories (${(share * 100).toFixed(1)} %) in ${Math.round((Date.now() - started) / 1000)} s`)
-if (share < 0.98) throw new Error('Too many repositories are missing, the last collection stays in place')
+if (share < 0.98) {
+  await finish(PROGRESS)
+  throw new Error('Too many repositories are missing, the last collection stays in place')
+}
 
 const sorted = [...repos.values()].sort((a, b) => b.stars - a.stars || a.id - b.id)
 const collected = new Date().toISOString()
 
 await mkdir('data/history', { recursive: true })
-await mkdir('results', { recursive: true })
 await writeFile('results/repos.json', JSON.stringify({ collected, minStars, repos: sorted }))
 await writeFile(`data/history/${collected.slice(0, 10)}.json`, JSON.stringify(Object.fromEntries(sorted.map(({ id, stars }) => [id, stars]))))
+await finish(PROGRESS)

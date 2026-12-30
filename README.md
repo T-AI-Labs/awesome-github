@@ -20,6 +20,8 @@ npm run serve     # http://localhost:4321
 npm test
 ```
 
+If collecting is interrupted, run it again within 6 hours of its start and it continues where it stopped.
+
 `MIN_STARS=100 npm run collect` collects from 100 stars. That is more than 500,000 repositories, and the site has not been tried with that many.
 
 ## How it works
@@ -28,6 +30,7 @@ npm test
 |---|---|
 | `scripts/slices.mjs` | GitHub's search returns at most 1,000 results, so the stars are split into ranges, and very full ranges into dates of creation. |
 | `scripts/collect.mjs` | Fetches every range and writes `results/repos.json` and the day's stars to `data/history/`. |
+| `scripts/progress.mjs` | Keeps the finished ranges in `results/progress/`, so an interrupted run can continue. |
 | `data/tags.json` | The tags and the topics, words and exceptions that lead to them. |
 | `scripts/build.mjs` | Adds tags and star gains and writes the compact lists the site loads. |
 | `site/engine.js` | Search, filters, counts and sort orders. |
