@@ -500,6 +500,11 @@ try {
   readUrl()
   $('search').value = filters.q
   $('intro').textContent = `${full.format(data.total)} repositories from ${full.format(data.minStars)} stars, with tags, filters and sort orders that GitHub's own search does not have.`
+  $('stats').innerHTML = [
+    ['repositories', short.format(data.total)],
+    ['owners', short.format(new Set(data.names.map(name => name.slice(0, name.indexOf('/')))).size)],
+    [`updated ${new Date(data.collected).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`, 'Nightly']
+  ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')
   $('collected').textContent = `Collected on ${data.collected.slice(0, 10)}.`
   listen()
   update()
