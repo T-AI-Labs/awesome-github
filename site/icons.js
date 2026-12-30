@@ -24,7 +24,19 @@ const ICONS = [
   ['shooting', 'Shooting star'],
   ['night-sky', 'Night sky'],
   ['profile', 'Profile picture'],
-  ['round-profile', 'Round profile picture']
+  ['round-profile', 'Round profile picture'],
+  ['night-cat', 'Night cat'],
+  ['facet-cat', 'Faceted cat'],
+  ['facet-cat-tile', 'Faceted cat on a tile'],
+  ['soft-cat', 'Soft cat'],
+  ['wink-cat', 'Winking cat'],
+  ['star-cat', 'Cat with a star'],
+  ['sky-cat', 'Shooting star in a cat'],
+  ['comet-cat', 'Cat as a shooting star'],
+  ['ear-cat', 'Shooting star behind the ear'],
+  ['watching-cat', 'Cat watching a shooting star'],
+  ['eye-cat', 'Shooting star as an eye'],
+  ['comet', 'Large shooting star']
 ]
 
 const brand = document.querySelector('.brand img')
