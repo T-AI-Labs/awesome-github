@@ -4,7 +4,6 @@ const DAY = 86_400_000
 const PAGE = 48
 const AUTOMATIC = PAGE * 6
 const SHORT = 8
-const ROW_TAGS = 4
 const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
 const SPAN_NAMES = { day: 'today', week: 'this week', month: 'this month' }
 const AGE_NAMES = { 1: '1 day', 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' }
@@ -203,8 +202,6 @@ const partsOf = i => {
   const slash = name.indexOf('/')
   const [owner, repo] = [name.slice(0, slash), name.slice(slash + 1)]
   const homepage = data.text?.homepages[i] ?? ''
-  const language = data.languages[data.language[i]]
-  const tags = data.tagged[i].map(index => data.tags[index])
 
   return {
     owner: escape(owner),
@@ -213,17 +210,16 @@ const partsOf = i => {
     description: escape(data.text?.descriptions[i] ?? ''),
     website: homepage === '' ? '' : `<a class="site" href="${escape(homepage)}" target="_blank" rel="noopener nofollow">Website</a>`,
     badges: [[1, 'Archived'], [2, 'Fork'], [4, 'Template']].filter(([bit]) => data.flags[i] & bit).map(([, label]) => `<span class="badge">${label}</span>`).join(''),
-    avatar: `<span class="avatar" aria-hidden="true">${escape(initialsOf(repo))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>`,
-    tags: `<div class="tags">${language === '' ? '' : `<button type="button" class="tag is-language" data-add="language" data-value="${escape(language)}">${escape(language)}</button>`}${tags.filter(({ id, group }) => group !== 'platform' && !(id === 'ai' && tags.some(tag => tag.id === 'llm'))).slice(0, ROW_TAGS).map(tag => `<button type="button" class="tag" data-add="${tag.group}" data-value="${tag.id}">${escape(tag.name)}</button>`).join('')}</div>`
+    avatar: `<span class="avatar" aria-hidden="true">${escape(initialsOf(repo))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>`
   }
 }
 
 const rowOf = (i, place, shownColumns) => {
-  const { owner, repo, href, description, website, badges, avatar, tags } = partsOf(i)
+  const { owner, repo, href, description, website, badges, avatar } = partsOf(i)
   const link = `<a class="name" href="${href}" target="_blank" rel="noopener"><span>${owner}/</span>${repo}</a>${badges}`
   const cells = view === 'compact'
     ? `<td class="line"><div>${link}<span class="line-text">${description}</span></div></td>`
-    : `<td class="repo"><div class="entry">${avatar}<div>${link}${website}<p>${description}</p>${tags}</div></div></td>`
+    : `<td class="repo"><div class="entry">${avatar}<div>${link}${website}<p>${description}</p></div></div></td>`
 
   return `<tr>
     <td class="place">${place}</td>
@@ -233,7 +229,7 @@ const rowOf = (i, place, shownColumns) => {
 }
 
 const cardOf = i => {
-  const { owner, repo, href, description, website, badges, avatar, tags } = partsOf(i)
+  const { owner, repo, href, description, website, badges, avatar } = partsOf(i)
   const current = activeSort()
   const gain = activeSpan()
   const sorted = ['stars', 'pushed', gain].includes(current) ? undefined : COLUMNS[current]
@@ -241,7 +237,6 @@ const cardOf = i => {
   return `<article class="card">
     <div class="entry">${avatar}<div><h3><a class="name" href="${href}" target="_blank" rel="noopener">${repo}</a>${badges}</h3><small>${owner}</small></div></div>
     <p>${description}</p>
-    ${tags}
     <div class="card-foot">
       <span${current === 'stars' ? ' class="is-sorted"' : ''}>★ ${numberOf(data.stars[i])}</span>
       ${gain === undefined ? '' : `<span${current === gain ? ' class="is-sorted"' : ''}>↗ ${gainOf(data.gains[gain][i])}</span>`}
@@ -679,14 +674,6 @@ const listen = () => {
 
     filters[drop] instanceof Set ? filters[drop].delete(value) : clear(drop)
     update()
-  })
-  $('results').addEventListener('click', event => {
-    const tag = event.target.closest('[data-add]')
-    if (tag === null) return
-
-    filters[tag.dataset.add].add(tag.dataset.value)
-    update()
-    scrollTo({ top: 0 })
   })
 
   // Images do not pass their events up, so the list listens on the way down.
