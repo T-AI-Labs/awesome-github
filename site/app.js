@@ -91,7 +91,7 @@ const readUrl = () => {
   const next = emptyFilters()
 
   next.q = params.get('q') ?? ''
-  next.topic = params.get('topic') ?? ''
+  next.topic = new Set(params.getAll('topic'))
   for (const key of LISTS) next[key] = new Set(params.getAll(URL_NAMES[key] ?? key).map(value => value === 'none' ? '' : value))
   for (const key of RANGES) next[key] = limitsFrom(params.get(key) ?? '')
   for (const key of ['archived', 'fork']) if (['only', 'hide'].includes(params.get(key))) next[key] = params.get(key)
@@ -106,7 +106,7 @@ const writeUrl = () => {
   const params = new URLSearchParams()
 
   if (filters.q !== '') params.set('q', filters.q)
-  if (filters.topic !== '') params.set('topic', filters.topic)
+  for (const topic of filters.topic) params.append('topic', topic)
   for (const key of LISTS) for (const value of filters[key]) params.append(URL_NAMES[key] ?? key, value === '' ? 'none' : value)
   for (const key of RANGES) if (isSet(key)) params.set(key, filters[key].map(value => value ?? '').join('-'))
   for (const key of ['archived', 'fork']) if (filters[key] !== '') params.set(key, filters[key])
@@ -353,14 +353,14 @@ const listFacet = (key, name, values) => {
 const topicOptions = () => {
   if (counts.topic === undefined) return '<p class="facet-note">Loading topics…</p>'
 
-  const suggested = suggestTopics(data, counts.topic, topicText, SHORT)
-  const picked = filters.topic === '' ? [] : [{ topic: filters.topic, count: counts.topic[data.topicAt.get(filters.topic)] ?? 0 }]
-  const items = [...picked, ...suggested.filter(({ topic }) => topic !== filters.topic)].slice(0, SHORT)
+  const suggested = suggestTopics(data, counts.topic, topicText, SHORT + filters.topic.size)
+  const picked = [...filters.topic].map(topic => ({ topic, count: counts.topic[data.topicAt.get(topic)] ?? 0 }))
+  const items = [...picked, ...suggested.filter(({ topic }) => !filters.topic.has(topic)).slice(0, SHORT)]
 
-  return items.map(({ topic, count }) => option('topic', topic, topic, count, topic === filters.topic, 'radio')).join('') + (suggested.length === 0 ? '<p class="facet-note">No such topic in these results.</p>' : '')
+  return items.map(({ topic, count }) => option('topic', topic, topic, count, filters.topic.has(topic))).join('') + (suggested.length === 0 ? '<p class="facet-note">No such topic in these results.</p>' : '')
 }
 
-const topicFacet = () => section('topic', 'Topic', filters.topic !== '', `<input class="facet-search" id="topic-search" type="search" value="${escape(topicText)}" placeholder="Find a topic" aria-label="Find a topic" aria-controls="topic-options" autocomplete="off" spellcheck="false">
+const topicFacet = () => section('topic', 'Topic', filters.topic.size > 0, `<input class="facet-search" id="topic-search" type="search" value="${escape(topicText)}" placeholder="Find a topic" aria-label="Find a topic" aria-controls="topic-options" autocomplete="off" spellcheck="false">
   <div id="topic-options">${topicOptions()}</div>`)
 
 const showRange = (key, positions) => {
@@ -410,7 +410,7 @@ const drawFacets = () => {
 
 const chipsOf = () => [
   ...(filters.q === '' ? [] : [['q', '', `“${filters.q}”`]]),
-  ...(filters.topic === '' ? [] : [['topic', '', `Topic: ${filters.topic}`]]),
+  ...[...filters.topic].map(topic => ['topic', topic, `Topic: ${topic}`]),
   ...LISTS.flatMap(key => [...filters[key]].map(value => [key, value, key === 'language' ? languageName(value) : key === 'license' ? licenseName(value) : tagName(value)])),
   ...Object.keys(ranges()).filter(isSet).map(key => [key, '', rangeLabel(key, filters[key])]),
   ...Object.keys(FLAG_NAMES).filter(key => filters[key] !== '').map(key => [key, '', `${filters[key] === 'hide' ? 'No' : 'Only'} ${FLAG_NAMES[key].toLowerCase()}`])
@@ -457,8 +457,14 @@ const clear = key => {
   if (key === 'topic') topicText = ''
 }
 
+const addTopic = topic => {
+  filters.topic.add(topic)
+  topicText = ''
+}
+
 const toggle = (key, value) => {
-  if (LISTS.includes(key)) filters[key].has(value) ? filters[key].delete(value) : filters[key].add(value)
+  if (key === 'topic' && !filters.topic.has(value)) addTopic(value)
+  else if (filters[key] instanceof Set) filters[key].has(value) ? filters[key].delete(value) : filters[key].add(value)
   else if (RANGES.includes(key)) filters[key] = filters[key].every((limit, index) => limit === limitsFrom(value)[index]) ? [null, null] : limitsFrom(value)
   else filters[key] = filters[key] === value ? '' : value
 }
@@ -625,7 +631,7 @@ const listen = () => {
     const [best] = suggestTopics(data, counts.topic, topicText, 1)
     if (best === undefined) return
 
-    filters.topic = best.topic
+    addTopic(best.topic)
     keepFocus(update)
   })
 
@@ -634,7 +640,7 @@ const listen = () => {
     if (chip === null) return
     const { drop, value } = chip.dataset
 
-    LISTS.includes(drop) ? filters[drop].delete(value) : clear(drop)
+    filters[drop] instanceof Set ? filters[drop].delete(value) : clear(drop)
     update()
   })
   $('results').addEventListener('click', event => {

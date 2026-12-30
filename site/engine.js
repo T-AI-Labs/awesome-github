@@ -67,7 +67,7 @@ export const addText = (data, text) => {
 
 export const emptyFilters = () => ({
   q: '',
-  topic: '',
+  topic: new Set(),
   kind: new Set(),
   area: new Set(),
   platform: new Set(),
@@ -103,7 +103,7 @@ const facetTests = (data, filters) => ({
 export const search = (data, filters, span) => {
   const terms = filters.q.toLowerCase().split(/\s+/).filter(Boolean)
   const texts = data.texts ?? data.lowerNames
-  const topic = filters.topic === '' ? null : data.topicAt?.get(filters.topic) ?? -1
+  const topics = [...filters.topic].map(topic => data.topicAt?.get(topic))
   const tests = facetTests(data, filters)
   const ranges = Object.entries(rangesOf(data, span))
   const found = []
@@ -129,10 +129,8 @@ export const search = (data, filters, span) => {
 
   const parts = [
     ...FACETS.map(facet => ({ fits: tests[facet], count: i => count(facet, i) })),
-    {
-      fits: topic === null ? null : i => data.topicSets?.[i].includes(topic) ?? false,
-      count: i => { if (counts.topic !== undefined) for (const index of data.topicSets[i]) counts.topic[index]++ }
-    },
+    // Picked topics narrow each other, so a topic counts what picking it as well would leave.
+    { fits: null, count: i => { if (counts.topic !== undefined) for (const index of data.topicSets[i]) counts.topic[index]++ } },
     ...ranges.map(([key, { values, buckets }]) => ({
       fits: filters[key].every(limit => limit === null) ? null : i => inRange(values[i], filters[key]),
       count: i => { counts[key][buckets[i]]++ }
@@ -142,6 +140,7 @@ export const search = (data, filters, span) => {
 
   for (let i = 0; i < data.total; i++) {
     if (!flagFits(filters.archived, (data.flags[i] & 1) !== 0) || !flagFits(filters.fork, (data.flags[i] & 2) !== 0)) continue
+    if (!topics.every(topic => data.topicSets?.[i].includes(topic))) continue
     if (!terms.every(term => texts[i].includes(term))) continue
 
     const failed = checked.filter(({ fits }) => !fits(i))

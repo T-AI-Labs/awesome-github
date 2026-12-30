@@ -56,11 +56,20 @@ test('a filter counts its own values as if it were not set', () => {
   assert.equal(counts.kind[0], 1)
 })
 
-test('topics count what the other filters leave, whether or not one is picked', () => {
-  assert.deepEqual([...find().counts.topic], [1])
-  assert.deepEqual([...find({ topic: 'unknown' }).counts.topic], [1])
-  assert.deepEqual([...find({ language: new Set(['Rust']) }).counts.topic], [0])
-  assert.equal(search(prepare(core), { ...emptyFilters(), topic: 'cache' }).counts.topic, undefined)
+test('several topics narrow the result and count what picking one more would leave', () => {
+  const tagged = prepare(core)
+  const pick = (...topics) => search(tagged, { ...emptyFilters(), topic: new Set(topics) })
+
+  assert.deepEqual(pick('cache').found, [])
+  assert.equal(pick().counts.topic, undefined)
+
+  addText(tagged, { topics: ['cache', 'server', 'cli'], topicsOf: [[0, 1], [0, 2], [2], []], descriptions: ['', '', '', ''], homepages: ['', '', '', ''] })
+
+  assert.deepEqual([...pick().counts.topic], [2, 1, 2])
+  assert.deepEqual(names(pick('cache').found), ['acme/redis', 'acme/redis-cli'])
+  assert.deepEqual([...pick('cache').counts.topic], [2, 1, 1])
+  assert.deepEqual(names(pick('cache', 'cli').found), ['acme/redis-cli'])
+  assert.deepEqual(pick('cache', 'unknown').found, [])
 })
 
 test('topic suggestions start with the exact name, then beginnings of words, then the rest', () => {
@@ -80,8 +89,8 @@ test('ranges, dates and flags', () => {
   assert.deepEqual(names(find({ pushed: [365, null] }).found), ['tools/fast', 'zed/old'])
   assert.deepEqual(names(find({ archived: 'only' }).found), ['zed/old'])
   assert.deepEqual(names(find({ fork: 'hide' }).found), ['acme/redis', 'acme/redis-cli', 'zed/old'])
-  assert.deepEqual(names(find({ topic: 'cache' }).found), ['acme/redis'])
-  assert.deepEqual(find({ topic: 'unknown' }).found, [])
+  assert.deepEqual(names(find({ topic: new Set(['cache']) }).found), ['acme/redis'])
+  assert.deepEqual(find({ topic: new Set(['unknown']) }).found, [])
 })
 
 test('the number for every kind ignores the picked kind but not the other filters', () => {
