@@ -57,7 +57,10 @@
         <div class="bar">
           <button class="button filters-open" id="facets-open" type="button" aria-controls="facets">Filters <small id="filter-count"></small></button>
           <p class="count" id="count" role="status" aria-live="polite">Loading the list…</p>
-          <label class="sort"><span>Sort</span><select id="sort"></select></label>
+          <div class="sort-pick" id="sort-pick">
+            <button class="pick" id="sort" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sort-menu"><span>Sort</span><b id="sort-label">Most stars</b></button>
+            <div class="sort-menu" id="sort-menu" role="group" aria-label="Sort by" hidden></div>
+          </div>
           <button class="icon-button" id="direction" type="button"></button>
         </div>
         <div class="active" id="active"></div>

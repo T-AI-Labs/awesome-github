@@ -1,12 +1,12 @@
-import { addText, emptyFilters, order, prepare, RANGES, search, SORTS, sortsFor } from './engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, rangesOf, search, SORTS, sortsFor, spanOf } from './engine.js'
 
 const DAY = 86_400_000
 const PAGE = 50
 const SHORT = 8
 const ROW_TAGS = 4
 const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
-const PUSHED_NAMES = { week: 'Last 7 days', month: 'Last 30 days', quarter: 'Last 3 months', year: 'Last 12 months', older: 'Over a year ago' }
-const RANGE_NAMES = { stars: 'Stars', forks: 'Forks', issues: 'Open issues', created: 'Created (year)' }
+const SPAN_NAMES = { day: 'today', week: 'this week', month: 'this month' }
+const AGE_NAMES = { 1: '1 day', 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' }
 const URL_NAMES = { language: 'lang' }
 const LISTS = ['kind', 'area', 'platform', 'language', 'license']
 
@@ -23,17 +23,61 @@ let reversed = false
 let shown = PAGE
 let list = []
 let counts
+let sortOpen = false
+const loadedOwners = new Set()
 const open = new Set()
-const shut = new Set(['license', 'issues', 'platform'])
+const shut = new Set(['license', 'forks', 'issues', 'platform'])
 
 const languageName = value => value || 'No language'
 const licenseName = value => ({ '': 'No license', NOASSERTION: 'Other license' })[value] ?? value
 const tagName = id => data.tags.find(tag => tag.id === id)?.name ?? id
-const activeSort = () => {
-  const possible = sortsFor(data, filters).map(([id]) => id)
+const activeSort = () => sortsFor(data, filters).some(([id]) => id === sort) ? sort : defaultSort(data, filters)
+const activeSpan = () => spanOf(data, activeSort())
+const ranges = () => rangesOf(data, activeSpan())
 
-  return possible.includes(sort) ? sort : filters.q !== '' ? 'match' : 'stars'
+const amount = (min, max, unit) => `${max === null ? `${short.format(min)}+` : min === null ? `under ${short.format(max + 1)}` : `${short.format(min)}–${short.format(max + 1)}`} ${unit}`
+const days = count => AGE_NAMES[count] ?? `${count} days`
+
+const RANGE_TEXTS = {
+  stars: {
+    title: () => 'Stars',
+    presets: () => [['5K+', 5000, null], ['10K+', 10_000, null], ['50K+', 50_000, null], ['100K+', 100_000, null]],
+    label: (min, max) => amount(min, max, 'stars')
+  },
+  gained: {
+    title: () => `New stars ${SPAN_NAMES[activeSpan()]}`,
+    presets: () => [['10+', 10, null], ['100+', 100, null], ['1K+', 1000, null], ['10K+', 10_000, null]],
+    label: (min, max) => `${amount(min, max, 'new stars')} ${SPAN_NAMES[activeSpan()]}`
+  },
+  pushed: {
+    title: () => 'Last push',
+    any: 'Any time',
+    presets: () => [['Past day', null, 0], ['Past week', null, 6], ['Past month', null, 29], ['Past 3 months', null, 89], ['Past year', null, 364], ['Over a year ago', 365, null]],
+    tick: step => ({ 0: 'Now', 1: '1d', 7: '1w', 30: '1m', 90: '3m', 365: '1y' })[step],
+    label: (min, max) => `Last push ${max === null ? `over ${days(min)} ago` : min === null ? `within ${days(max + 1)}` : `${days(min)} to ${days(max + 1)} ago`}`
+  },
+  created: {
+    title: () => 'Created',
+    any: 'Any year',
+    presets: () => [[`${data.thisYear}`, data.thisYear, null], ...[2, 5].map(back => [`Since ${data.thisYear - back}`, data.thisYear - back, null]), [`Until ${data.thisYear - 10}`, null, data.thisYear - 10]],
+    tick: (step, index) => index % 5 === 0 ? step : '',
+    end: 'Now',
+    label: (min, max) => `Created ${max === null ? `since ${min}` : min === null ? `until ${max}` : min === max ? min : `${min}–${max}`}`
+  },
+  forks: {
+    title: () => 'Forks',
+    presets: () => [['10+', 10, null], ['100+', 100, null], ['1K+', 1000, null], ['10K+', 10_000, null]],
+    label: (min, max) => amount(min, max, 'forks')
+  },
+  issues: {
+    title: () => 'Open issues',
+    presets: () => [['None', null, 0], ['10+', 10, null], ['100+', 100, null], ['1K+', 1000, null]],
+    label: (min, max) => min === null && max === 0 ? 'No open issues' : amount(min, max, 'open issues')
+  }
 }
+const isSet = key => filters[key].some(limit => limit !== null)
+const rangeLabel = (key, [min, max]) => min === null && max === null ? 'Any' : RANGE_TEXTS[key].label(min, max)
+const limitsFrom = text => { const [min, max] = text.split('-').map(value => /^\d+$/.test(value) ? Number(value) : null); return [min ?? null, max ?? null] }
 
 const readUrl = () => {
   const params = new URLSearchParams(location.search)
@@ -42,11 +86,7 @@ const readUrl = () => {
   next.q = params.get('q') ?? ''
   next.topic = params.get('topic') ?? ''
   for (const key of LISTS) next[key] = new Set(params.getAll(URL_NAMES[key] ?? key).map(value => value === 'none' ? '' : value))
-  for (const key of [...RANGES, 'created']) {
-    const [min, max] = (params.get(key) ?? '').split('-').map(value => /^\d+$/.test(value) ? Number(value) : null)
-    next[key] = [min ?? null, max ?? null]
-  }
-  if (params.get('pushed') in PUSHED_NAMES) next.pushed = params.get('pushed')
+  for (const key of RANGES) next[key] = limitsFrom(params.get(key) ?? '')
   for (const key of ['archived', 'fork']) if (['only', 'hide'].includes(params.get(key))) next[key] = params.get(key)
 
   filters = next
@@ -60,8 +100,8 @@ const writeUrl = () => {
   if (filters.q !== '') params.set('q', filters.q)
   if (filters.topic !== '') params.set('topic', filters.topic)
   for (const key of LISTS) for (const value of filters[key]) params.append(URL_NAMES[key] ?? key, value === '' ? 'none' : value)
-  for (const key of [...RANGES, 'created']) if (filters[key].some(value => value !== null)) params.set(key, filters[key].map(value => value ?? '').join('-'))
-  for (const key of ['pushed', 'archived', 'fork']) if (filters[key] !== '') params.set(key, filters[key])
+  for (const key of RANGES) if (isSet(key)) params.set(key, filters[key].map(value => value ?? '').join('-'))
+  for (const key of ['archived', 'fork']) if (filters[key] !== '') params.set(key, filters[key])
   if (sort !== '') params.set('sort', sort)
   if (reversed) params.set('order', 'reverse')
 
@@ -83,14 +123,12 @@ const age = day => {
 const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10)
 const perDay = value => value >= 10 ? full.format(Math.round(value)) : value.toFixed(1)
 
-const gainColumn = () => ['week', 'day', 'month'].find(span => data.gains[span] !== undefined)
-
 const columns = () => {
-  const gain = gainColumn()
+  const gain = activeSpan()
 
   return [
     { id: 'stars', name: 'Stars', cell: i => `<span title="${full.format(data.stars[i])}">${short.format(data.stars[i])}</span>` },
-    ...(gain === undefined ? [] : [{ id: gain, name: { day: 'Today', week: 'This week', month: 'This month' }[gain], cell: i => data.gains[gain][i] === null ? '<i>new</i>' : `<b class="gain">${data.gains[gain][i] > 0 ? '+' : ''}${short.format(data.gains[gain][i])}</b>` }]),
+    ...(gain === undefined ? [] : [{ id: gain, name: SPAN_NAMES[gain].replace('t', 'T'), cell: i => data.gains[gain][i] === null ? '<i>new</i>' : `<b class="gain">${data.gains[gain][i] > 0 ? '+' : ''}${short.format(data.gains[gain][i])}</b>` }]),
     { id: 'perday', name: 'Stars/day', cell: i => perDay(data.perDay[i]) },
     { id: 'forks', name: 'Forks', cell: i => `<span title="${full.format(data.forks[i])}">${short.format(data.forks[i])}</span>` },
     { id: 'issues', name: 'Issues', cell: i => full.format(data.issues[i]) },
@@ -99,9 +137,16 @@ const columns = () => {
   ]
 }
 
+const initialsOf = name => {
+  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? name).slice(0, 2)).toUpperCase()
+}
+
 const rowOf = (i, place, shownColumns) => {
   const name = data.names[i]
   const slash = name.indexOf('/')
+  const owner = name.slice(0, slash)
   const homepage = data.text?.homepages[i] ?? ''
   const language = data.languages[data.language[i]]
   const badges = [[1, 'Archived'], [2, 'Fork'], [4, 'Template']].filter(([bit]) => data.flags[i] & bit).map(([, label]) => `<span class="badge">${label}</span>`).join('')
@@ -109,12 +154,13 @@ const rowOf = (i, place, shownColumns) => {
 
   return `<tr>
     <td class="place">${place}</td>
-    <td class="repo">
-      <a class="name" href="https://github.com/${escape(name)}" target="_blank" rel="noopener"><span>${escape(name.slice(0, slash + 1))}</span>${escape(name.slice(slash + 1))}</a>${badges}
+    <td class="repo"><div class="entry">
+      <span class="avatar" aria-hidden="true">${escape(initialsOf(name.slice(slash + 1)))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>
+      <div><a class="name" href="https://github.com/${escape(name)}" target="_blank" rel="noopener"><span>${escape(name.slice(0, slash + 1))}</span>${escape(name.slice(slash + 1))}</a>${badges}
       ${homepage === '' ? '' : `<a class="site" href="${escape(homepage)}" target="_blank" rel="noopener nofollow">Website</a>`}
       <p>${escape(data.text?.descriptions[i] ?? '')}</p>
-      <div class="tags">${language === '' ? '' : `<button type="button" class="tag is-language" data-add="language" data-value="${escape(language)}">${escape(language)}</button>`}${tags}</div>
-    </td>
+      <div class="tags">${language === '' ? '' : `<button type="button" class="tag is-language" data-add="language" data-value="${escape(language)}">${escape(language)}</button>`}${tags}</div></div>
+    </div></td>
     ${shownColumns.map(({ id, name: label, cell }) => `<td class="number${id === activeSort() ? ' is-sorted' : ''}" data-label="${label}">${cell(i)}</td>`).join('')}
   </tr>`
 }
@@ -131,8 +177,8 @@ const drawRows = () => {
   $('more').textContent = `Show ${Math.min(PAGE, list.length - shown)} more of ${full.format(list.length - shown)}`
 }
 
-const section = (id, name, isSet, body) => `<section class="facet${shut.has(id) && !isSet ? ' is-shut' : ''}">
-  <h3><button type="button" data-fold="${id}" aria-expanded="${!shut.has(id) || isSet}"><span class="chevron" aria-hidden="true"></span>${escape(name)}</button>${isSet ? `<button type="button" class="text-button" data-clear="${id}">Clear</button>` : ''}</h3>
+const section = (id, name, isActive, body) => `<section class="facet${shut.has(id) && !isActive ? ' is-shut' : ''}">
+  <h3><button type="button" data-fold="${id}" aria-expanded="${!shut.has(id) || isActive}"><span class="chevron" aria-hidden="true"></span>${escape(name)}</button>${isActive ? `<button type="button" class="text-button" data-clear="${id}">Clear</button>` : ''}</h3>
   <div class="facet-body">${body}</div>
 </section>`
 
@@ -146,34 +192,55 @@ const listFacet = (key, name, values) => {
   return section(key, name, filters[key].size > 0, visible.map(({ value, label, count }) => option(key, value, label, count, filters[key].has(value))).join('') + more)
 }
 
-const rangeFacet = key => {
-  const [min, max] = filters[key]
-  const field = (index, value, label) => `<input type="number" inputmode="numeric" min="0" data-range="${key}" data-index="${index}" value="${value ?? ''}" placeholder="${label}" aria-label="${RANGE_NAMES[key]}, ${label}">`
-  const [first, last] = key === 'created' ? [data.firstYear, new Date(data.today * DAY).getUTCFullYear()] : ['min', 'max']
+const showRange = (key, positions) => {
+  const { steps } = ranges()[key]
+  const [from, to] = positions
 
-  return section(key, RANGE_NAMES[key], min !== null || max !== null, `<div class="range">${field(0, min, first)}<span>to</span>${field(1, max, last)}</div>`)
+  return {
+    from: from / steps.length,
+    to: to / steps.length,
+    label: rangeLabel(key, limitsOf(steps, positions)),
+    count: full.format(counts[key].slice(from, to).reduce((sum, count) => sum + count, 0))
+  }
+}
+
+const rangeFacet = (key, { steps }) => {
+  const { title, any = 'Any', presets, tick = step => short.format(step), end = '∞' } = RANGE_TEXTS[key]
+  const positions = positionsOf(steps, filters[key])
+  const { from, to, count } = showRange(key, positions)
+  const ticks = [...steps.map(tick), end]
+  const thumb = (side, position) => `<input type="range" id="range-${key}-${side}" data-range="${key}" min="0" max="${steps.length}" value="${position}" aria-label="${title()}, ${side}" aria-valuetext="${steps[position] === undefined ? 'no limit' : tick(steps[position], 0)}">`
+  const items = [[any, null, null], ...presets()].map(([label, ...limits]) => option(key, limits.map(limit => limit ?? '').join('-'), label, Number(showRange(key, positionsOf(steps, limits)).count.replaceAll(',', '')), limits.every((limit, index) => limit === filters[key][index]), 'radio'))
+
+  return section(key, title(), isSet(key), `${items.join('')}
+    <div class="range-head"><span>Range</span><b>${rangeLabel(key, filters[key])}</b><small>${count}</small></div>
+    <div class="range" style="--from: ${from}; --to: ${to}"><div class="range-track"></div>${thumb('from', positions[0])}${thumb('to', positions[1])}<div class="range-ticks" aria-hidden="true">${ticks.map((label, index) => `<span style="--at: ${index / steps.length}">${label}</span>`).join('')}</div></div>`)
 }
 
 const drawFacets = () => {
   const tagFacets = data.groups.map(({ id, name }) => listFacet(id, name, data.tags.filter(tag => tag.group === id).map(tag => ({ value: tag.id, label: tag.name, count: counts[id][tag.bit] }))))
   const named = (key, values, label) => values.map((value, index) => ({ value, label: label(value), count: counts[key][index] }))
-  const pushed = section('pushed', 'Last push', filters.pushed !== '', Object.entries(PUSHED_NAMES).map(([value, label]) => option('pushed', value, label, undefined, filters.pushed === value, 'radio')).join(''))
+  const sliders = Object.entries(ranges()).map(([key, range]) => [key, rangeFacet(key, range)])
+  const slidersOf = keys => sliders.filter(([key]) => keys.includes(key)).map(([, html]) => html)
   const flags = section('flags', 'Archived and forks', filters.archived !== '' || filters.fork !== '', Object.entries(FLAG_NAMES).flatMap(([key, label]) => [option(key, 'hide', `Hide ${label.toLowerCase()}`, undefined, filters[key] === 'hide', 'radio'), option(key, 'only', `Only ${label.toLowerCase()}`, undefined, filters[key] === 'only', 'radio')]).join(''))
   const [kind, area, platform] = tagFacets
 
-  $('facet-list').innerHTML = [kind, area, listFacet('language', 'Language', named('language', data.languages, languageName)), rangeFacet('stars'), pushed, rangeFacet('created'), platform, listFacet('license', 'License', named('license', data.licenses, licenseName)), rangeFacet('forks'), rangeFacet('issues'), flags].join('')
+  $('facet-list').innerHTML = [
+    kind, area,
+    ...slidersOf(['stars', 'gained', 'pushed', 'created']),
+    listFacet('language', 'Language', named('language', data.languages, languageName)),
+    platform,
+    listFacet('license', 'License', named('license', data.licenses, licenseName)),
+    ...slidersOf(['forks', 'issues']),
+    flags
+  ].join('')
 }
 
 const chipsOf = () => [
   ...(filters.q === '' ? [] : [['q', '', `“${filters.q}”`]]),
   ...(filters.topic === '' ? [] : [['topic', '', `Topic: ${filters.topic}`]]),
   ...LISTS.flatMap(key => [...filters[key]].map(value => [key, value, key === 'language' ? languageName(value) : key === 'license' ? licenseName(value) : tagName(value)])),
-  ...[...RANGES, 'created'].filter(key => filters[key].some(value => value !== null)).map(key => {
-    const [min, max] = filters[key].map(value => value === null ? null : key === 'created' ? value : full.format(value))
-
-    return [key, '', `${RANGE_NAMES[key]}: ${max === null ? `from ${min}` : min === null ? `up to ${max}` : `${min} to ${max}`}`]
-  }),
-  ...(filters.pushed === '' ? [] : [['pushed', '', `Last push: ${PUSHED_NAMES[filters.pushed].toLowerCase()}`]]),
+  ...Object.keys(ranges()).filter(isSet).map(key => [key, '', rangeLabel(key, filters[key])]),
   ...Object.keys(FLAG_NAMES).filter(key => filters[key] !== '').map(key => [key, '', `${filters[key] === 'hide' ? 'No' : 'Only'} ${FLAG_NAMES[key].toLowerCase()}`])
 ]
 
@@ -185,13 +252,20 @@ const drawBar = () => {
   $('active').innerHTML = chips.map(([key, value, label]) => `<button type="button" class="chip" data-drop="${key}" data-value="${escape(value)}" aria-label="Remove ${escape(label)}">${escape(label)}<span aria-hidden="true">×</span></button>`).join('')
   $('reset').hidden = chips.length === 0
   $('filter-count').textContent = chips.length || ''
-  $('sort').innerHTML = sortsFor(data, filters).map(([id, { name }]) => `<option value="${id}"${id === current ? ' selected' : ''}>${name}</option>`).join('')
+  $('sort-label').textContent = SORTS[current].name
+  $('sort').setAttribute('aria-expanded', sortOpen)
+  $('sort-menu').hidden = !sortOpen
+  $('sort-menu').innerHTML = Object.entries(SORTS).filter(([id]) => id !== 'match' || filters.q !== '').map(([id, { name, hint, gain }]) => {
+    const isMissing = gain !== undefined && data.gains[gain] === undefined
+
+    return `<button type="button" data-order="${id}" aria-pressed="${id === current}"${isMissing ? ' disabled' : ''}><b>${name}</b><small>${isMissing ? `Needs a ${gain} of star history` : hint}</small></button>`
+  }).join('')
   $('direction').textContent = (SORTS[current].ascending ?? false) === reversed ? '↓' : '↑'
   $('direction').setAttribute('aria-label', 'Reverse the order')
 }
 
 const update = ({ keepShown = false } = {}) => {
-  const result = search(data, filters)
+  const result = search(data, filters, activeSpan())
 
   counts = result.counts
   list = order(data, filters, result.found, activeSort(), reversed)
@@ -212,6 +286,7 @@ const clear = key => {
 
 const toggle = (key, value) => {
   if (LISTS.includes(key)) filters[key].has(value) ? filters[key].delete(value) : filters[key].add(value)
+  else if (RANGES.includes(key)) filters[key] = filters[key].every((limit, index) => limit === limitsFrom(value)[index]) ? [null, null] : limitsFrom(value)
   else filters[key] = filters[key] === value ? '' : value
 }
 
@@ -221,15 +296,21 @@ const setSort = id => {
   update()
 }
 
+const showSorts = visible => {
+  sortOpen = visible
+  drawBar()
+  if (visible) $('sort-menu').querySelector('[aria-pressed="true"]').focus()
+}
+
 const showFilters = visible => {
   document.body.classList.toggle('has-filters', visible)
   $('scrim').hidden = !visible
 }
 
 const keepFocus = work => {
-  const { pick, value, fold, open: more } = document.activeElement?.dataset ?? {}
+  const { id, dataset: { pick, value, fold, open: more, range } } = document.activeElement
   work()
-  const target = pick !== undefined ? `[data-pick="${pick}"][data-value="${CSS.escape(value)}"]` : fold !== undefined ? `[data-fold="${fold}"]` : more !== undefined ? `[data-open="${more}"]` : null
+  const target = range !== undefined ? `#${id}` : pick !== undefined ? `[data-pick="${pick}"][data-value="${CSS.escape(value)}"]` : fold !== undefined ? `[data-fold="${fold}"]` : more !== undefined ? `[data-open="${more}"]` : null
   if (target !== null) $('facet-list').querySelector(target)?.focus({ preventScroll: true })
 }
 
@@ -253,12 +334,24 @@ const listen = () => {
       fold !== undefined || more !== undefined ? drawFacets() : update()
     })
   })
-  $('facet-list').addEventListener('change', event => {
-    const { range, index } = event.target.dataset
-    if (range === undefined) return
+  const positionsIn = input => ['from', 'to'].map(side => Number($(`range-${input.dataset.range}-${side}`).value))
+  $('facet-list').addEventListener('input', event => {
+    const { id, dataset: { range: key } } = event.target
+    const [low, high] = positionsIn(event.target)
+    if (low >= high) event.target.value = id.endsWith('-from') ? high - 1 : low + 1
 
-    filters[range][index] = event.target.value === '' ? null : Math.max(0, Math.floor(Number(event.target.value)))
-    update()
+    const { from, to, label, count } = showRange(key, positionsIn(event.target))
+    const box = event.target.parentElement
+    box.style.setProperty('--from', from)
+    box.style.setProperty('--to', to)
+    box.previousElementSibling.querySelector('b').textContent = label
+    box.previousElementSibling.querySelector('small').textContent = count
+  })
+  $('facet-list').addEventListener('change', event => {
+    const key = event.target.dataset.range
+
+    filters[key] = limitsOf(ranges()[key].steps, positionsIn(event.target))
+    keepFocus(update)
   })
 
   $('active').addEventListener('click', event => {
@@ -278,11 +371,34 @@ const listen = () => {
     scrollTo({ top: 0 })
   })
 
+  // Images do not pass their events up, so the table listens on the way down.
+  $('rows').addEventListener('load', event => { event.target.classList.add('is-loaded'); loadedOwners.add(event.target.dataset.owner) }, true)
+  $('rows').addEventListener('error', event => event.target.remove(), true)
+
   $('head').addEventListener('click', event => {
     const button = event.target.closest('[data-sort]')
     if (button !== null) setSort(button.dataset.sort)
   })
-  $('sort').addEventListener('change', event => { reversed = false; sort = event.target.value; update() })
+  $('sort').addEventListener('click', () => showSorts(!sortOpen))
+  $('sort-menu').addEventListener('click', event => {
+    const button = event.target.closest('[data-order]')
+    if (button === null) return
+
+    sort = button.dataset.order
+    reversed = false
+    sortOpen = false
+    update()
+    $('sort').focus()
+  })
+  $('sort-menu').addEventListener('keydown', event => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+
+    const buttons = [...$('sort-menu').querySelectorAll('button:enabled')]
+    buttons.at((buttons.indexOf(document.activeElement) + step) % buttons.length).focus()
+  })
+  document.addEventListener('click', event => { if (sortOpen && !event.target.closest('#sort-pick')) showSorts(false) })
   $('direction').addEventListener('click', () => { reversed = !reversed; update() })
   $('more').addEventListener('click', () => { shown += PAGE; drawRows() })
   $('reset').addEventListener('click', () => { filters = emptyFilters(); $('search').value = ''; update() })
@@ -291,8 +407,14 @@ const listen = () => {
 
   addEventListener('popstate', () => { readUrl(); $('search').value = filters.q; update() })
   addEventListener('keydown', event => {
-    if (event.key === 'Escape') showFilters(false)
-    if (event.key !== '/' || event.target.closest('input, select')) return
+    if (event.key === 'Escape') {
+      showFilters(false)
+      if (sortOpen) {
+        showSorts(false)
+        $('sort').focus()
+      }
+    }
+    if (event.key !== '/' || event.target.closest('input')) return
     event.preventDefault()
     $('search').focus()
   })
@@ -314,7 +436,6 @@ const load = async name => {
 try {
   const text = load('text')
   data = prepare(await load('core'))
-  data.firstYear = data.years.reduce((first, year) => Math.min(first, year))
 
   readUrl()
   $('search').value = filters.q

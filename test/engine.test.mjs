@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addText, emptyFilters, order, prepare, search } from '../site/engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, search, spanOf } from '../site/engine.js'
 
 const day = date => Date.parse(date) / 86_400_000
 
-const data = prepare({
+const core = {
   collected: '2026-12-30T08:00:00.000Z',
   minStars: 1000,
   groups: [{ id: 'kind', name: 'Kind' }, { id: 'area', name: 'Area' }, { id: 'platform', name: 'Platform' }],
@@ -24,7 +24,8 @@ const data = prepare({
   flags: [0, 0, 2, 1],
   tagged: [[1, 2], [0, 2], [0, 3], []],
   gains: {}
-})
+}
+const data = prepare(core)
 addText(data, { topics: ['cache'], topicsOf: [[0], [], [], []], descriptions: ['In-memory store', 'Client', 'Works with Redis', ''], homepages: ['', '', '', ''] })
 
 const find = changes => search(data, { ...emptyFilters(), ...changes })
@@ -58,12 +59,43 @@ test('a filter counts its own values as if it were not set', () => {
 test('ranges, dates and flags', () => {
   assert.deepEqual(names(find({ stars: [2000, 5000] }).found), ['acme/redis', 'acme/redis-cli'])
   assert.deepEqual(names(find({ created: [2015, 2020] }).found), ['acme/redis', 'tools/fast'])
-  assert.deepEqual(names(find({ pushed: 'week' }).found), ['acme/redis'])
-  assert.deepEqual(names(find({ pushed: 'older' }).found), ['tools/fast', 'zed/old'])
+  assert.deepEqual(names(find({ pushed: [null, 6] }).found), ['acme/redis'])
+  assert.deepEqual(names(find({ pushed: [365, null] }).found), ['tools/fast', 'zed/old'])
   assert.deepEqual(names(find({ archived: 'only' }).found), ['zed/old'])
   assert.deepEqual(names(find({ fork: 'hide' }).found), ['acme/redis', 'acme/redis-cli', 'zed/old'])
   assert.deepEqual(names(find({ topic: 'cache' }).found), ['acme/redis'])
   assert.deepEqual(find({ topic: 'unknown' }).found, [])
+})
+
+test('a range counts its own steps as if it were not set', () => {
+  const { found, counts } = find({ stars: [5000, null] })
+
+  assert.deepEqual(names(found), ['acme/redis', 'tools/fast'])
+  assert.deepEqual([...counts.stars], [1, 1, 2, 0, 0, 0, 0])
+  assert.deepEqual([...counts.forks], [0, 2, 0, 0, 0])
+})
+
+test('slider positions and limits belong together', () => {
+  const steps = [0, 10, 100, 1000]
+
+  for (const positions of [[0, 4], [1, 4], [0, 1], [2, 3]]) assert.deepEqual(positionsOf(steps, limitsOf(steps, positions)), positions)
+  assert.deepEqual(limitsOf(steps, [1, 3]), [10, 999])
+  assert.deepEqual(positionsOf(steps, [50, 60]), [1, 2])
+  assert.deepEqual(positionsOf(steps, [5000, 20]), [3, 4])
+})
+
+test('trending follows the snapshots there are', () => {
+  const trending = prepare({ ...core, gains: { day: [1, 2, 3, null], week: [-5, 150, 20, null] } })
+  const every = [0, 1, 2, 3]
+
+  assert.equal(defaultSort(data, emptyFilters()), 'stars')
+  assert.equal(defaultSort(trending, emptyFilters()), 'week')
+  assert.equal(defaultSort(trending, { ...emptyFilters(), q: 'redis' }), 'match')
+  assert.deepEqual([spanOf(data, 'stars'), spanOf(trending, 'stars'), spanOf(trending, 'day'), spanOf(trending, 'month')], [undefined, 'week', 'day', 'week'])
+  assert.deepEqual(order(trending, emptyFilters(), every, 'week', false), [1, 2, 0, 3])
+  assert.deepEqual(search(trending, { ...emptyFilters(), gained: [10, null] }, 'week').found, [1, 2])
+  assert.deepEqual([...search(trending, emptyFilters(), 'week').counts.gained], [2, 1, 1, 0, 0])
+  assert.equal(search(data, { ...emptyFilters(), gained: [10, null] }).found.length, 4)
 })
 
 test('sort orders and their reverse', () => {
