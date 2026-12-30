@@ -101,6 +101,12 @@ button { cursor: pointer; }
 .updated::before { content: ""; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--muted); }
 .icon-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px; padding: 0 8px; font-size: 13px; text-decoration: none; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--ink-2); }
 .icon-button:hover { border-color: var(--line-strong); color: var(--ink); }
+.site-menu { position: relative; }
+.site-menu summary { list-style: none; cursor: pointer; }
+.site-menu summary::-webkit-details-marker { display: none; }
+.site-menu[open] summary { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); color: var(--ink); }
+.site-menu nav a { font-size: 13.5px; text-decoration: none; }
+.site-menu .is-page, .site-menu .is-github { display: none; }
 
 main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .hero { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 15px 0 6px; }
@@ -223,8 +229,8 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .pick b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; }
 .pick::after { content: ""; position: absolute; right: 13px; top: 50%; width: 7px; height: 7px; margin-top: -5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(45deg); }
 .sort-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 15; display: grid; gap: 2px; width: max-content; min-width: 100%; max-width: calc(100vw - 28px); padding: 6px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); box-shadow: 0 24px 64px -16px var(--scrim); }
-.sort-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 28px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap; }
-.sort-menu button:hover { background: var(--surface-2); }
+.sort-menu :is(a, button) { display: flex; align-items: baseline; justify-content: space-between; gap: 28px; padding: 7px 10px; border: 0; border-radius: 8px; background: none; text-align: left; white-space: nowrap; }
+.sort-menu :is(a, button):hover { background: var(--surface-2); }
 .sort-menu button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .sort-menu button:disabled { background: none; color: var(--muted); cursor: default; }
 .sort-menu b { font-size: 13px; font-weight: 560; }
@@ -321,6 +327,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 }
 @media (max-width: 900px) {
   .updated, .search ~ .top-links .top-link { display: none; }
+  .site-menu .is-page { display: flex; }
   .hero-link { display: inline; }
   .shop { display: block; }
   .filters-open { display: inline-block; }
@@ -334,7 +341,8 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
   .top-inner, main, .bottom { padding-inline: 14px; }
   .how-grid { grid-template-columns: minmax(0, 1fr); }
   .top-inner { gap: 12px; }
-  .brand span, .pick span, .wide span { display: none; }
+  .brand span, .pick span, .wide { display: none; }
+  .site-menu .is-github { display: flex; }
   body:has(.hero)::before, body:has(.hero)::after, .pulse { display: none; }
   .bar { position: relative; flex-wrap: wrap; }
   .count { flex: 1 0 calc(100% - 46px); order: -2; }
