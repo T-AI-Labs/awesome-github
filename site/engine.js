@@ -163,21 +163,24 @@ const scoreOf = (data, terms, i) => {
 
 export const SORTS = {
   match: { name: 'Best match', hint: 'Names first, then stars', keyOf: (data, { q }) => { const terms = q.toLowerCase().split(/\s+/).filter(Boolean); return i => scoreOf(data, terms, i) * 1e8 + data.stars[i] } },
-  week: { name: 'Trending this week', hint: 'Most new stars, past week', gain: 'week', keyOf: data => i => data.gains.week[i] ?? -Infinity },
-  month: { name: 'Trending this month', hint: 'Most new stars, past month', gain: 'month', keyOf: data => i => data.gains.month[i] ?? -Infinity },
-  day: { name: 'Trending today', hint: 'Most new stars, past day', gain: 'day', keyOf: data => i => data.gains.day[i] ?? -Infinity },
+  month: { name: 'Trending this month', hint: 'Most new stars, past month', gain: 'month', keyOf: data => i => data.gains.month[i] },
+  week: { name: 'Trending this week', hint: 'Most new stars, past week', gain: 'week', keyOf: data => i => data.gains.week[i] },
+  day: { name: 'Trending today', hint: 'Most new stars, past day', gain: 'day', keyOf: data => i => data.gains.day[i] },
   stars: { name: 'Most stars', hint: 'Stars on GitHub', keyOf: data => i => data.stars[i] },
   perday: { name: 'Stars per day', hint: 'Average since creation', keyOf: data => i => data.perDay[i] },
+  commits: { name: 'Most active', hint: 'Commits in 12 weeks', needs: 'commits', keyOf: data => i => data.commits[i] },
   forks: { name: 'Most forks', hint: 'Forks on GitHub', keyOf: data => i => data.forks[i] },
   forkrate: { name: 'Forks per star', hint: 'Forks divided by stars', keyOf: data => i => data.forks[i] / data.stars[i] },
   issues: { name: 'Most open issues', hint: 'Open issues on GitHub', keyOf: data => i => data.issues[i] },
+  closed: { name: 'Most closed issues', hint: 'Closed issues on GitHub', needs: 'closed', keyOf: data => i => data.closed[i] },
+  allissues: { name: 'Most issues', hint: 'Open and closed on GitHub', needs: 'closed', keyOf: data => i => data.closed[i] === null ? null : data.issues[i] + data.closed[i] },
   pushed: { name: 'Recently updated', hint: 'Last push', keyOf: data => i => data.pushed[i] },
   created: { name: 'Newest', hint: 'Newest repositories first', keyOf: data => i => data.created[i] },
   size: { name: 'Largest', hint: 'Size of the repository', keyOf: data => i => data.size[i] },
   name: { name: 'Name', hint: 'A to Z', ascending: true, keyOf: () => i => i }
 }
 
-export const sortsFor = (data, filters) => Object.entries(SORTS).filter(([id, { gain }]) => (gain === undefined || data.gains[gain] !== undefined) && (id !== 'match' || filters.q !== ''))
+export const sortsFor = (data, filters) => Object.entries(SORTS).filter(([id, { gain, needs }]) => (gain === undefined || data.gains[gain] !== undefined) && (needs === undefined || data[needs] !== undefined) && (id !== 'match' || filters.q !== ''))
 
 export const defaultSort = (data, filters) => filters.q !== '' ? 'match' : data.gains.week === undefined ? 'stars' : 'week'
 
@@ -190,5 +193,9 @@ export const order = (data, filters, found, sort, reversed) => {
   const key = keyOf(data, filters)
   const keys = new Map(found.map(i => [i, key(i)]))
 
-  return found.toSorted((a, b) => direction * (keys.get(a) - keys.get(b)) || a - b)
+  return found.toSorted((a, b) => {
+    const [left, right] = [keys.get(a), keys.get(b)]
+
+    return Number(left === null) - Number(right === null) || direction * (left - right) || a - b
+  })
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, search, spanOf } from '../site/engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, search, sortsFor, spanOf } from '../site/engine.js'
 
 const day = date => Date.parse(date) / 86_400_000
 
@@ -93,9 +93,20 @@ test('trending follows the snapshots there are', () => {
   assert.equal(defaultSort(trending, { ...emptyFilters(), q: 'redis' }), 'match')
   assert.deepEqual([spanOf(data, 'stars'), spanOf(trending, 'stars'), spanOf(trending, 'day'), spanOf(trending, 'month')], [undefined, 'week', 'day', 'week'])
   assert.deepEqual(order(trending, emptyFilters(), every, 'week', false), [1, 2, 0, 3])
+  assert.deepEqual(order(trending, emptyFilters(), every, 'week', true), [0, 2, 1, 3])
   assert.deepEqual(search(trending, { ...emptyFilters(), gained: [10, null] }, 'week').found, [1, 2])
   assert.deepEqual([...search(trending, emptyFilters(), 'week').counts.gained], [2, 1, 1, 0, 0])
   assert.equal(search(data, { ...emptyFilters(), gained: [10, null] }).found.length, 4)
+})
+
+test('sort orders that need numbers the collection lacks are left out', () => {
+  const ids = of => sortsFor(of, emptyFilters()).map(([id]) => id)
+  const counted = prepare({ ...core, closed: [5, 50, null, 0], commits: [1, 0, null, 9] })
+
+  assert.ok(['closed', 'allissues', 'commits', 'week', 'match'].every(id => !ids(data).includes(id)))
+  assert.ok(['closed', 'allissues', 'commits'].every(id => ids(counted).includes(id)))
+  assert.deepEqual(order(counted, emptyFilters(), [0, 1, 2, 3], 'allissues', false), [1, 0, 3, 2])
+  assert.deepEqual(order(counted, emptyFilters(), [0, 1, 2, 3], 'commits', true), [1, 0, 3, 2])
 })
 
 test('sort orders and their reverse', () => {

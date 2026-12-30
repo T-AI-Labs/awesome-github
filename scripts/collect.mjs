@@ -10,15 +10,18 @@ const PAGE = 50
 const PARALLEL = 8
 const PROGRESS = 'results/progress'
 const KEEP_DAYS = 40
+const COMMIT_WEEKS = 12
 
 const COUNT = 'query($q: String!) { search(query: $q, type: REPOSITORY, first: 1) { repositoryCount } }'
-const REPOS = `query($q: String!, $after: String) {
+const REPOS = `query($q: String!, $after: String, $since: GitTimestamp!) {
   search(query: $q, type: REPOSITORY, first: ${PAGE}, after: $after) {
     pageInfo { hasNextPage endCursor }
     nodes { ... on Repository {
       databaseId nameWithOwner description homepageUrl stargazerCount forkCount createdAt pushedAt diskUsage
       isArchived isFork isTemplate primaryLanguage { name } licenseInfo { spdxId }
-      issues(states: OPEN) { totalCount } repositoryTopics(first: 20) { nodes { topic { name } } }
+      issues(states: OPEN) { totalCount } closed: issues(states: CLOSED) { totalCount }
+      defaultBranchRef { target { ... on Commit { history(since: $since) { totalCount } } } }
+      repositoryTopics(first: 20) { nodes { topic { name } } }
     } }
   }
 }`
@@ -46,6 +49,8 @@ const toRepo = node => ({
   stars: node.stargazerCount,
   forks: node.forkCount,
   issues: node.issues.totalCount,
+  closed: node.closed.totalCount,
+  commits: node.defaultBranchRef?.target?.history?.totalCount ?? 0,
   size: node.diskUsage ?? 0,
   created: node.createdAt.slice(0, 10),
   pushed: (node.pushedAt ?? node.createdAt).slice(0, 10),
@@ -58,6 +63,7 @@ const toRepo = node => ({
 })
 
 const started = Date.now()
+const since = new Date(started - COMMIT_WEEKS * 7 * 86_400_000).toISOString()
 const earlier = await resume(PROGRESS, minStars)
 const slices = earlier?.slices ?? await slicesFor(minStars, countOf)
 const finished = earlier?.finished ?? new Map()
@@ -79,7 +85,7 @@ await each(missing, async ({ slice, index }) => {
   let after = null
 
   do {
-    const { search } = await graphql(REPOS, { q: queryOf(slice), after })
+    const { search } = await graphql(REPOS, { q: queryOf(slice), after, since })
 
     for (const node of search.nodes) {
       if (node?.databaseId) found.push(toRepo(node))

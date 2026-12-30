@@ -25,7 +25,7 @@ test('all pages are read without signing in', async t => {
 
   assert.equal(repos.length, 101)
   assert.deepEqual(repos[100], {
-    id: 100, name: 'x/100', description: '', homepage: '', stars: 2000, forks: 3, issues: 4, size: 5,
+    id: 100, name: 'x/100', description: '', homepage: '', stars: 2000, forks: 3, issues: 4, closed: null, commits: null, size: 5,
     created: '2020-01-02', pushed: '2026-01-02', language: '', license: '', topics: ['a'], archived: false, fork: false, template: false
   })
   assert.deepEqual(fetches.mock.calls.map(({ arguments: [url] }) => new URL(url).searchParams.get('page')), ['1', '2'])

@@ -57,14 +57,19 @@
         <div class="bar">
           <button class="button filters-open" id="facets-open" type="button" aria-controls="facets">Filters <small id="filter-count"></small></button>
           <p class="count" id="count" role="status" aria-live="polite">Loading the list…</p>
+          <div class="view" role="group" aria-label="View">
+            <button type="button" data-view="cards" aria-label="Cards" title="Cards" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M1 1h6v6H1zM9 1h6v6H9zM1 9h6v6H1zM9 9h6v6H9z"/></svg></button>
+            <button type="button" data-view="list" aria-label="List" title="List" aria-pressed="true"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M1 2h14v2H1zM1 7h14v2H1zM1 12h14v2H1z"/></svg></button>
+            <button type="button" data-view="compact" aria-label="Compact" title="Compact" aria-pressed="false"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M1 1.5h14V3H1zM1 5.2h14v1.5H1zM1 8.9h14v1.5H1zM1 12.6h14v1.5H1z"/></svg></button>
+          </div>
           <div class="sort-pick" id="sort-pick">
             <button class="pick" id="sort" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="sort-menu"><span>Sort</span><b id="sort-label">Most stars</b></button>
             <div class="sort-menu" id="sort-menu" role="group" aria-label="Sort by" hidden></div>
           </div>
-          <button class="icon-button" id="direction" type="button"></button>
         </div>
         <div class="active" id="active"></div>
-        <div class="frame">
+        <div class="grid" id="grid" hidden></div>
+        <div class="frame is-list" id="frame">
           <table class="ranking">
             <thead><tr id="head"></tr></thead>
             <tbody id="rows"></tbody>

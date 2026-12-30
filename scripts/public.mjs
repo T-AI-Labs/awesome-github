@@ -24,6 +24,8 @@ const toRepo = item => ({
   stars: item.stargazers_count,
   forks: item.forks_count,
   issues: item.open_issues_count,
+  closed: null,
+  commits: null,
   size: item.size,
   created: item.created_at.slice(0, 10),
   pushed: (item.pushed_at ?? item.created_at).slice(0, 10),

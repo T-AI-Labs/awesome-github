@@ -8,8 +8,9 @@ Search, filter and sort every GitHub repository from 1,000 stars, with tags and 
 
 - **Tags** for kind (library, command line tool, server, UI component, agent skill, game, …), area (databases, security, AI, …) and platform, derived from the name, the description and the topics.
 - **Filters** for language, license, archived repositories and forks, and sliders for stars, new stars, last push, year of creation, forks and open issues.
-- **Sort orders** such as trending, stars per day since creation, forks per star and size. Trending today, this week and this month need daily snapshots from that long ago. Once there is a week of them, the list opens with this week's trending.
-- Every view has its own address, so it can be bookmarked and shared.
+- **Sort orders** such as trending, commits in the last 12 weeks, stars per day since creation, open and closed issues, forks per star and size. Trending today, this week and this month need daily snapshots from that long ago. Once there is a week of them, the list opens with this week's trending.
+- **Views**: cards, a list with descriptions and tags, or a compact table with one line per repository.
+- Every search has its own address, so it can be bookmarked and shared.
 
 It is a static site: the browser loads the whole list once and does the rest itself. The list is collected again every night.
 
@@ -18,7 +19,7 @@ It is a static site: the browser loads the whole list once and does the rest its
 You need Node.js 22 or newer and a GitHub token, either in `GITHUB_TOKEN` or from a signed-in `gh`.
 
 ```sh
-npm run collect   # asks GitHub for all repositories, takes 30 to 45 minutes
+npm run collect   # asks GitHub for all repositories, takes 45 to 60 minutes
 npm run build     # adds the tags and writes the site to public/
 npm run serve     # http://localhost:4321
 npm test

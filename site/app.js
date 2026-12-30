@@ -8,6 +8,7 @@ const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
 const SPAN_NAMES = { day: 'today', week: 'this week', month: 'this month' }
 const AGE_NAMES = { 1: '1 day', 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' }
 const URL_NAMES = { language: 'lang' }
+const VIEWS = ['cards', 'list', 'compact']
 const LISTS = ['kind', 'area', 'platform', 'language', 'license']
 
 const $ = id => document.getElementById(id)
@@ -24,6 +25,7 @@ let shown = PAGE
 let list = []
 let counts
 let sortOpen = false
+let view = 'list'
 const loadedOwners = new Set()
 const open = new Set()
 const shut = new Set(['license', 'forks', 'issues', 'platform'])
@@ -92,6 +94,7 @@ const readUrl = () => {
   filters = next
   sort = params.get('sort') in SORTS ? params.get('sort') : ''
   reversed = params.get('order') === 'reverse'
+  view = VIEWS.includes(params.get('view')) ? params.get('view') : 'list'
 }
 
 const writeUrl = () => {
@@ -104,6 +107,7 @@ const writeUrl = () => {
   for (const key of ['archived', 'fork']) if (filters[key] !== '') params.set(key, filters[key])
   if (sort !== '') params.set('sort', sort)
   if (reversed) params.set('order', 'reverse')
+  if (view !== 'list') params.set('view', view)
 
   const query = params.toString()
   history.replaceState(null, '', query === '' ? location.pathname : `?${query}`)
@@ -123,18 +127,30 @@ const age = day => {
 const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10)
 const perDay = value => value >= 10 ? full.format(Math.round(value)) : value.toFixed(1)
 
+const numberOf = values => i => values[i] === null ? '<i>–</i>' : `<span title="${full.format(values[i])}">${short.format(values[i])}</span>`
+const gainOf = span => i => data.gains[span][i] === null ? '<i>new</i>' : `<b class="gain">${data.gains[span][i] > 0 ? '+' : ''}${short.format(data.gains[span][i])}</b>`
+const sizeOf = i => `${short.format(data.size[i] < 1000 ? data.size[i] : data.size[i] < 1e6 ? data.size[i] / 1000 : data.size[i] / 1e6)} ${data.size[i] < 1000 ? 'KB' : data.size[i] < 1e6 ? 'MB' : 'GB'}`
+
 const columns = () => {
-  const gain = activeSpan()
+  const possible = sortsFor(data, filters).map(([id]) => id)
+  const hasWeek = data.gains.week !== undefined
 
   return [
-    { id: 'stars', name: 'Stars', cell: i => `<span title="${full.format(data.stars[i])}">${short.format(data.stars[i])}</span>` },
-    ...(gain === undefined ? [] : [{ id: gain, name: SPAN_NAMES[gain].replace('t', 'T'), cell: i => data.gains[gain][i] === null ? '<i>new</i>' : `<b class="gain">${data.gains[gain][i] > 0 ? '+' : ''}${short.format(data.gains[gain][i])}</b>` }]),
-    { id: 'perday', name: 'Stars/day', cell: i => perDay(data.perDay[i]) },
-    { id: 'forks', name: 'Forks', cell: i => `<span title="${full.format(data.forks[i])}">${short.format(data.forks[i])}</span>` },
-    { id: 'issues', name: 'Issues', cell: i => full.format(data.issues[i]) },
+    { id: 'stars', name: 'Stars', cell: numberOf(data.stars) },
+    { id: 'day', name: 'Today', cell: gainOf('day'), isExtra: hasWeek },
+    { id: 'week', name: 'This week', cell: gainOf('week') },
+    { id: 'month', name: 'This month', cell: gainOf('month') },
+    { id: 'perday', name: 'Stars/day', cell: i => perDay(data.perDay[i]), isExtra: hasWeek },
+    { id: 'commits', name: 'Commits', cell: i => numberOf(data.commits)(i) },
+    { id: 'forks', name: 'Forks', cell: numberOf(data.forks) },
+    { id: 'forkrate', name: 'Forks/star', cell: i => (data.forks[i] / data.stars[i]).toFixed(2), isExtra: true },
+    { id: 'issues', name: 'Issues', cell: numberOf(data.issues) },
+    { id: 'closed', name: 'Closed issues', cell: i => numberOf(data.closed)(i), isExtra: true },
+    { id: 'allissues', name: 'All issues', cell: i => data.closed[i] === null ? '<i>–</i>' : short.format(data.issues[i] + data.closed[i]), isExtra: true },
     { id: 'created', name: 'Created', cell: i => `<span title="${dateOf(data.created[i])}">${data.years[i]}</span>` },
+    { id: 'size', name: 'Size', cell: sizeOf, isExtra: true },
     { id: 'pushed', name: 'Last push', cell: i => `<span title="${dateOf(data.pushed[i])}">${age(data.pushed[i])}</span>` }
-  ]
+  ].filter(({ id, isExtra }) => possible.includes(id) && (!isExtra || id === activeSort()))
 }
 
 const initialsOf = name => {
@@ -143,35 +159,75 @@ const initialsOf = name => {
   return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? name).slice(0, 2)).toUpperCase()
 }
 
-const rowOf = (i, place, shownColumns) => {
+const partsOf = i => {
   const name = data.names[i]
   const slash = name.indexOf('/')
-  const owner = name.slice(0, slash)
+  const [owner, repo] = [name.slice(0, slash), name.slice(slash + 1)]
   const homepage = data.text?.homepages[i] ?? ''
   const language = data.languages[data.language[i]]
-  const badges = [[1, 'Archived'], [2, 'Fork'], [4, 'Template']].filter(([bit]) => data.flags[i] & bit).map(([, label]) => `<span class="badge">${label}</span>`).join('')
-  const tags = data.tagged[i].map(index => data.tags[index]).filter(({ id, group }, _, all) => group !== 'platform' && !(id === 'ai' && all.some(tag => tag.id === 'llm'))).slice(0, ROW_TAGS).map(tag => `<button type="button" class="tag" data-add="${tag.group}" data-value="${tag.id}">${escape(tag.name)}</button>`).join('')
+  const tags = data.tagged[i].map(index => data.tags[index])
+
+  return {
+    owner: escape(owner),
+    repo: escape(repo),
+    href: `https://github.com/${escape(name)}`,
+    description: escape(data.text?.descriptions[i] ?? ''),
+    kind: escape(tags.find(({ group }) => group === 'kind')?.name ?? ''),
+    website: homepage === '' ? '' : `<a class="site" href="${escape(homepage)}" target="_blank" rel="noopener nofollow">Website</a>`,
+    badges: [[1, 'Archived'], [2, 'Fork'], [4, 'Template']].filter(([bit]) => data.flags[i] & bit).map(([, label]) => `<span class="badge">${label}</span>`).join(''),
+    avatar: `<span class="avatar" aria-hidden="true">${escape(initialsOf(repo))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>`,
+    tags: `<div class="tags">${language === '' ? '' : `<button type="button" class="tag is-language" data-add="language" data-value="${escape(language)}">${escape(language)}</button>`}${tags.filter(({ id, group }) => group !== 'platform' && !(id === 'ai' && tags.some(tag => tag.id === 'llm'))).slice(0, ROW_TAGS).map(tag => `<button type="button" class="tag" data-add="${tag.group}" data-value="${tag.id}">${escape(tag.name)}</button>`).join('')}</div>`
+  }
+}
+
+const rowOf = (i, place, shownColumns) => {
+  const { owner, repo, href, description, kind, website, badges, avatar, tags } = partsOf(i)
+  const link = `<a class="name" href="${href}" target="_blank" rel="noopener"><span>${owner}/</span>${repo}</a>${badges}`
+  const cells = view === 'compact'
+    ? `<td class="line"><div>${link}<span class="line-text">${description}</span></div></td><td class="kind">${kind}</td>`
+    : `<td class="repo"><div class="entry">${avatar}<div>${link}${website}<p>${description}</p>${tags}</div></div></td>`
 
   return `<tr>
     <td class="place">${place}</td>
-    <td class="repo"><div class="entry">
-      <span class="avatar" aria-hidden="true">${escape(initialsOf(name.slice(slash + 1)))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>
-      <div><a class="name" href="https://github.com/${escape(name)}" target="_blank" rel="noopener"><span>${escape(name.slice(0, slash + 1))}</span>${escape(name.slice(slash + 1))}</a>${badges}
-      ${homepage === '' ? '' : `<a class="site" href="${escape(homepage)}" target="_blank" rel="noopener nofollow">Website</a>`}
-      <p>${escape(data.text?.descriptions[i] ?? '')}</p>
-      <div class="tags">${language === '' ? '' : `<button type="button" class="tag is-language" data-add="language" data-value="${escape(language)}">${escape(language)}</button>`}${tags}</div></div>
-    </div></td>
-    ${shownColumns.map(({ id, name: label, cell }) => `<td class="number${id === activeSort() ? ' is-sorted' : ''}" data-label="${label}">${cell(i)}</td>`).join('')}
+    ${cells}
+    ${shownColumns.map(({ id, name, cell }) => `<td class="number col-${id}${id === activeSort() ? ' is-sorted' : ''}" data-label="${name}">${cell(i)}</td>`).join('')}
   </tr>`
+}
+
+const cardOf = (i, shownColumns) => {
+  const { owner, repo, href, description, website, badges, avatar, tags } = partsOf(i)
+  const current = activeSort()
+  const gain = activeSpan()
+  const sorted = shownColumns.find(({ id }) => id === current && !['stars', 'pushed', gain].includes(id))
+
+  return `<article class="card">
+    <div class="entry">${avatar}<div><h3><a class="name" href="${href}" target="_blank" rel="noopener">${repo}</a>${badges}</h3><small>${owner}</small></div></div>
+    <p>${description}</p>
+    ${tags}
+    <div class="card-foot">
+      <span${current === 'stars' ? ' class="is-sorted"' : ''}>★ ${numberOf(data.stars)(i)}</span>
+      ${gain === undefined ? '' : `<span${current === gain ? ' class="is-sorted"' : ''}>↗ ${gainOf(gain)(i)}</span>`}
+      ${sorted === undefined ? '' : `<span class="is-sorted">${sorted.name} ${sorted.cell(i)}</span>`}
+      <span${current === 'pushed' ? ' class="is-sorted"' : ''}>${age(data.pushed[i])}</span>
+      ${website}
+    </div>
+  </article>`
 }
 
 const drawRows = () => {
   const shownColumns = columns()
   const current = activeSort()
   const down = (SORTS[current].ascending ?? false) === reversed
+  const visible = list.slice(0, shown)
+  const heading = (id, name, kind) => `<th class="${kind}" aria-sort="${id === current ? down ? 'descending' : 'ascending' : 'none'}"><button type="button" data-sort="${id}">${name}${id === current ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span>` : ''}</button></th>`
 
-  $('head').innerHTML = `<th class="place">#</th><th class="repo">Repository</th>${shownColumns.map(({ id, name }) => `<th class="number" aria-sort="${id === current ? down ? 'descending' : 'ascending' : 'none'}"><button type="button" data-sort="${id}">${name}${id === current ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span>` : ''}</button></th>`).join('')}`
-  $('rows').innerHTML = list.slice(0, shown).map((i, index) => rowOf(i, index + 1, shownColumns)).join('')
+  for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', button.dataset.view === view)
+  $('grid').hidden = view !== 'cards' || list.length === 0
+  $('frame').hidden = view === 'cards' || list.length === 0
+  $('frame').className = `frame is-${view}`
+  $('grid').innerHTML = view === 'cards' ? visible.map(i => cardOf(i, shownColumns)).join('') : ''
+  $('head').innerHTML = `<th class="place">#</th>${heading('name', 'Repository', view === 'compact' ? 'line' : 'repo')}${view === 'compact' ? '<th class="kind">Kind</th>' : ''}${shownColumns.map(({ id, name }) => heading(id, name, `number col-${id}${id === current ? ' is-sorted' : ''}`)).join('')}`
+  $('rows').innerHTML = view === 'cards' ? '' : visible.map((i, index) => rowOf(i, index + 1, shownColumns)).join('')
   $('empty').hidden = list.length > 0
   $('more').hidden = list.length <= shown
   $('more').textContent = `Show ${Math.min(PAGE, list.length - shown)} more of ${full.format(list.length - shown)}`
@@ -255,13 +311,11 @@ const drawBar = () => {
   $('sort-label').textContent = SORTS[current].name
   $('sort').setAttribute('aria-expanded', sortOpen)
   $('sort-menu').hidden = !sortOpen
-  $('sort-menu').innerHTML = Object.entries(SORTS).filter(([id]) => id !== 'match' || filters.q !== '').map(([id, { name, hint, gain }]) => {
+  $('sort-menu').innerHTML = Object.entries(SORTS).filter(([id, { needs }]) => (id !== 'match' || filters.q !== '') && (needs === undefined || data[needs] !== undefined)).map(([id, { name, hint, gain }]) => {
     const isMissing = gain !== undefined && data.gains[gain] === undefined
 
     return `<button type="button" data-order="${id}" aria-pressed="${id === current}"${isMissing ? ' disabled' : ''}><b>${name}</b><small>${isMissing ? `Needs a ${gain} of star history` : hint}</small></button>`
   }).join('')
-  $('direction').textContent = (SORTS[current].ascending ?? false) === reversed ? '↓' : '↑'
-  $('direction').setAttribute('aria-label', 'Reverse the order')
 }
 
 const update = ({ keepShown = false } = {}) => {
@@ -362,7 +416,7 @@ const listen = () => {
     LISTS.includes(drop) ? filters[drop].delete(value) : clear(drop)
     update()
   })
-  $('rows').addEventListener('click', event => {
+  $('results').addEventListener('click', event => {
     const tag = event.target.closest('[data-add]')
     if (tag === null) return
 
@@ -371,9 +425,16 @@ const listen = () => {
     scrollTo({ top: 0 })
   })
 
-  // Images do not pass their events up, so the table listens on the way down.
-  $('rows').addEventListener('load', event => { event.target.classList.add('is-loaded'); loadedOwners.add(event.target.dataset.owner) }, true)
-  $('rows').addEventListener('error', event => event.target.remove(), true)
+  // Images do not pass their events up, so the list listens on the way down.
+  $('results').addEventListener('load', event => { event.target.classList.add('is-loaded'); loadedOwners.add(event.target.dataset.owner) }, true)
+  $('results').addEventListener('error', event => event.target.remove(), true)
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.addEventListener('click', () => {
+      view = button.dataset.view
+      writeUrl()
+      drawRows()
+    })
+  }
 
   $('head').addEventListener('click', event => {
     const button = event.target.closest('[data-sort]')
@@ -399,7 +460,6 @@ const listen = () => {
     buttons.at((buttons.indexOf(document.activeElement) + step) % buttons.length).focus()
   })
   document.addEventListener('click', event => { if (sortOpen && !event.target.closest('#sort-pick')) showSorts(false) })
-  $('direction').addEventListener('click', () => { reversed = !reversed; update() })
   $('more').addEventListener('click', () => { shown += PAGE; drawRows() })
   $('reset').addEventListener('click', () => { filters = emptyFilters(); $('search').value = ''; update() })
   $('facets-open').addEventListener('click', () => showFilters(true))

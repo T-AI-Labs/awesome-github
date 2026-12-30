@@ -34,6 +34,9 @@ for (const [span, { back, slack }] of Object.entries(GAINS)) {
   gains[span] = repos.map(({ id, stars }) => before[id] === undefined ? null : stars - before[id])
 }
 
+// Repositories found without signing in lack these numbers.
+const extras = Object.fromEntries(['closed', 'commits'].filter(key => repos.some(repo => Number.isInteger(repo[key]))).map(key => [key, repos.map(repo => repo[key])]))
+
 const core = {
   collected,
   minStars,
@@ -52,7 +55,8 @@ const core = {
   license: repos.map(repo => licenseAt.get(repo.license)),
   flags: repos.map(repo => Number(repo.archived) + 2 * Number(repo.fork) + 4 * Number(repo.template)),
   tagged: repos.map(repo => tagsOf(repo, rules).map(id => ruleAt.get(id))),
-  gains
+  gains,
+  ...extras
 }
 const text = {
   topics,
