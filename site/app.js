@@ -8,6 +8,7 @@ const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
 const SPAN_NAMES = { day: 'today', week: 'this week', month: 'this month' }
 const AGE_NAMES = { 1: '1 day', 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' }
 const URL_NAMES = { language: 'lang' }
+const SPARE = ['issues', 'created', 'commits', 'month']
 const VIEWS = ['cards', 'list', 'compact']
 const LISTS = ['kind', 'area', 'platform', 'language', 'license']
 
@@ -26,6 +27,7 @@ let list = []
 let counts
 let sortOpen = false
 let view = 'list'
+let columnsOpen = false
 let kinds = []
 const loadedOwners = new Set()
 const open = new Set()
@@ -128,31 +130,62 @@ const age = day => {
 const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10)
 const perDay = value => value >= 10 ? full.format(Math.round(value)) : value.toFixed(1)
 
-const numberOf = values => i => values[i] === null ? '<i>–</i>' : `<span title="${full.format(values[i])}">${short.format(values[i])}</span>`
-const gainOf = span => i => data.gains[span][i] === null ? '<i>new</i>' : `<b class="gain">${data.gains[span][i] > 0 ? '+' : ''}${short.format(data.gains[span][i])}</b>`
-const sizeOf = i => `${short.format(data.size[i] < 1000 ? data.size[i] : data.size[i] < 1e6 ? data.size[i] / 1000 : data.size[i] / 1e6)} ${data.size[i] < 1000 ? 'KB' : data.size[i] < 1e6 ? 'MB' : 'GB'}`
+const numberOf = value => value === null ? '<i>–</i>' : `<span title="${full.format(value)}">${short.format(value)}</span>`
+const gainOf = value => value === null ? '<i>new</i>' : `<b class="gain">${value > 0 ? '+' : ''}${short.format(value)}</b>`
+const dayOf = (day, text) => `<span title="${dateOf(day)}">${text}</span>`
+const sizeOf = size => `${short.format(size < 1000 ? size : size < 1e6 ? size / 1000 : size / 1e6)} ${size < 1000 ? 'KB' : size < 1e6 ? 'MB' : 'GB'}`
+const textOf = text => text === '' ? '<i>–</i>' : `<span title="${escape(text)}">${escape(text)}</span>`
+const tagsOf = (i, group) => textOf(data.tagged[i].map(index => data.tags[index]).filter(tag => tag.group === group).map(({ name }) => name).join(', '))
 
-const columns = () => {
-  const possible = sortsFor(data, filters).map(([id]) => id)
-  const hasWeek = data.gains.week !== undefined
-
-  return [
-    { id: 'stars', name: 'Stars', cell: numberOf(data.stars) },
-    { id: 'day', name: 'Today', cell: gainOf('day'), isExtra: hasWeek },
-    { id: 'week', name: 'This week', cell: gainOf('week') },
-    { id: 'month', name: 'This month', cell: gainOf('month') },
-    { id: 'perday', name: 'Stars/day', cell: i => perDay(data.perDay[i]), isExtra: hasWeek },
-    { id: 'commits', name: 'Commits', cell: i => numberOf(data.commits)(i) },
-    { id: 'forks', name: 'Forks', cell: numberOf(data.forks) },
-    { id: 'forkrate', name: 'Forks/star', cell: i => (data.forks[i] / data.stars[i]).toFixed(2), isExtra: true },
-    { id: 'issues', name: 'Issues', cell: numberOf(data.issues) },
-    { id: 'closed', name: 'Closed issues', cell: i => numberOf(data.closed)(i), isExtra: true },
-    { id: 'allissues', name: 'All issues', cell: i => data.closed[i] === null ? '<i>–</i>' : short.format(data.issues[i] + data.closed[i]), isExtra: true },
-    { id: 'created', name: 'Created', cell: i => `<span title="${dateOf(data.created[i])}">${data.years[i]}</span>` },
-    { id: 'size', name: 'Size', cell: sizeOf, isExtra: true },
-    { id: 'pushed', name: 'Last push', cell: i => `<span title="${dateOf(data.pushed[i])}">${age(data.pushed[i])}</span>` }
-  ].filter(({ id, isExtra }) => possible.includes(id) && (!isExtra || id === activeSort()))
+const COLUMNS = {
+  kind: { name: 'Kind', isText: true, cell: i => tagsOf(i, 'kind') },
+  area: { name: 'Area', isText: true, cell: i => tagsOf(i, 'area') },
+  language: { name: 'Language', isText: true, cell: i => textOf(data.languages[data.language[i]]) },
+  license: { name: 'License', isText: true, cell: i => textOf(data.license[i] === data.licenses.indexOf('') ? '' : licenseName(data.licenses[data.license[i]])) },
+  stars: { name: 'Stars', cell: i => numberOf(data.stars[i]) },
+  day: { name: 'Today', title: 'New stars today', cell: i => gainOf(data.gains.day[i]) },
+  week: { name: 'This week', title: 'New stars this week', cell: i => gainOf(data.gains.week[i]) },
+  month: { name: 'This month', title: 'New stars this month', cell: i => gainOf(data.gains.month[i]) },
+  perday: { name: 'Stars/day', title: 'Stars per day', cell: i => perDay(data.perDay[i]) },
+  commits: { name: 'Commits', title: 'Commits in 12 weeks', cell: i => numberOf(data.commits[i]) },
+  forks: { name: 'Forks', cell: i => numberOf(data.forks[i]) },
+  forkrate: { name: 'Forks/star', title: 'Forks per star', cell: i => (data.forks[i] / data.stars[i]).toFixed(2) },
+  issues: { name: 'Issues', title: 'Open issues', cell: i => numberOf(data.issues[i]) },
+  closed: { name: 'Closed issues', cell: i => numberOf(data.closed[i]) },
+  allissues: { name: 'All issues', cell: i => numberOf(data.closed[i] === null ? null : data.issues[i] + data.closed[i]) },
+  created: { name: 'Created', cell: i => dayOf(data.created[i], data.years[i]) },
+  size: { name: 'Size', cell: i => sizeOf(data.size[i]) },
+  pushed: { name: 'Last push', cell: i => dayOf(data.pushed[i], age(data.pushed[i])) }
 }
+
+// The prefix matters: awesome-agents runs on the same origin and stores its own columns there.
+const pickKey = name => `github-columns-${name}`
+const savedPicks = name => {
+  try {
+    const { order = [], on = {} } = JSON.parse(localStorage.getItem(pickKey(name))) ?? {}
+
+    return { order: order.filter(id => id in COLUMNS), on }
+  } catch {
+    return { order: [], on: {} }
+  }
+}
+const picks = { list: savedPicks('list'), compact: savedPicks('compact') }
+
+const everyColumn = () => [...new Set([...picks[view].order, ...Object.keys(COLUMNS)])]
+const possibleColumns = () => {
+  const sorts = sortsFor(data, filters).map(([id]) => id)
+
+  return everyColumn().filter(id => COLUMNS[id].isText || sorts.includes(id))
+}
+const isDefault = id => ['stars', 'week', 'month', 'commits', 'forks', 'issues', 'created', 'pushed', view === 'compact' && 'kind', ...(data.gains.week === undefined ? ['day', 'perday'] : [])].includes(id)
+const isShown = id => id === activeSort() || (picks[view].on[id] ?? isDefault(id))
+// A narrow window leaves out some default columns, and the menu shows what the table really has.
+const isVisible = id => isShown(id) && (list.length === 0 || $('rows').querySelector(`.col-${id}`).offsetWidth > 0)
+const columns = () => possibleColumns().filter(isShown).map(id => ({
+  ...COLUMNS[id],
+  id,
+  kind: `${COLUMNS[id].isText ? 'text' : 'number'} col-${id}${id === activeSort() ? ' is-sorted' : ''}${picks[view].on[id] ? ' is-picked' : ''}`
+}))
 
 const initialsOf = name => {
   const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
@@ -173,7 +206,6 @@ const partsOf = i => {
     repo: escape(repo),
     href: `https://github.com/${escape(name)}`,
     description: escape(data.text?.descriptions[i] ?? ''),
-    kind: escape(tags.find(({ group }) => group === 'kind')?.name ?? ''),
     website: homepage === '' ? '' : `<a class="site" href="${escape(homepage)}" target="_blank" rel="noopener nofollow">Website</a>`,
     badges: [[1, 'Archived'], [2, 'Fork'], [4, 'Template']].filter(([bit]) => data.flags[i] & bit).map(([, label]) => `<span class="badge">${label}</span>`).join(''),
     avatar: `<span class="avatar" aria-hidden="true">${escape(initialsOf(repo))}<img src="https://github.com/${escape(owner)}.png?size=96" alt="" loading="lazy" decoding="async" data-owner="${escape(owner)}"${loadedOwners.has(owner) ? ' class="is-loaded"' : ''}></span>`,
@@ -182,32 +214,32 @@ const partsOf = i => {
 }
 
 const rowOf = (i, place, shownColumns) => {
-  const { owner, repo, href, description, kind, website, badges, avatar, tags } = partsOf(i)
+  const { owner, repo, href, description, website, badges, avatar, tags } = partsOf(i)
   const link = `<a class="name" href="${href}" target="_blank" rel="noopener"><span>${owner}/</span>${repo}</a>${badges}`
   const cells = view === 'compact'
-    ? `<td class="line"><div>${link}<span class="line-text">${description}</span></div></td><td class="kind">${kind}</td>`
+    ? `<td class="line"><div>${link}<span class="line-text">${description}</span></div></td>`
     : `<td class="repo"><div class="entry">${avatar}<div>${link}${website}<p>${description}</p>${tags}</div></div></td>`
 
   return `<tr>
     <td class="place">${place}</td>
     ${cells}
-    ${shownColumns.map(({ id, name, cell }) => `<td class="number col-${id}${id === activeSort() ? ' is-sorted' : ''}" data-label="${name}">${cell(i)}</td>`).join('')}
+    ${shownColumns.map(({ kind, name, cell }) => `<td class="${kind}" data-label="${name}">${cell(i)}</td>`).join('')}
   </tr>`
 }
 
-const cardOf = (i, shownColumns) => {
+const cardOf = i => {
   const { owner, repo, href, description, website, badges, avatar, tags } = partsOf(i)
   const current = activeSort()
   const gain = activeSpan()
-  const sorted = shownColumns.find(({ id }) => id === current && !['stars', 'pushed', gain].includes(id))
+  const sorted = ['stars', 'pushed', gain].includes(current) ? undefined : COLUMNS[current]
 
   return `<article class="card">
     <div class="entry">${avatar}<div><h3><a class="name" href="${href}" target="_blank" rel="noopener">${repo}</a>${badges}</h3><small>${owner}</small></div></div>
     <p>${description}</p>
     ${tags}
     <div class="card-foot">
-      <span${current === 'stars' ? ' class="is-sorted"' : ''}>★ ${numberOf(data.stars)(i)}</span>
-      ${gain === undefined ? '' : `<span${current === gain ? ' class="is-sorted"' : ''}>↗ ${gainOf(gain)(i)}</span>`}
+      <span${current === 'stars' ? ' class="is-sorted"' : ''}>★ ${numberOf(data.stars[i])}</span>
+      ${gain === undefined ? '' : `<span${current === gain ? ' class="is-sorted"' : ''}>↗ ${gainOf(data.gains[gain][i])}</span>`}
       ${sorted === undefined ? '' : `<span class="is-sorted">${sorted.name} ${sorted.cell(i)}</span>`}
       <span${current === 'pushed' ? ' class="is-sorted"' : ''}>${age(data.pushed[i])}</span>
       ${website}
@@ -215,23 +247,64 @@ const cardOf = (i, shownColumns) => {
   </article>`
 }
 
-const drawRows = () => {
-  const shownColumns = columns()
+const drawHead = shownColumns => {
   const current = activeSort()
   const down = (SORTS[current].ascending ?? false) === reversed
+  const heading = (id, name, attributes) => `<th ${attributes} aria-sort="${id === current ? down ? 'descending' : 'ascending' : 'none'}"><button type="button" data-sort="${id}">${name}${id === current ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span>` : ''}</button></th>`
+
+  $('head').innerHTML = `<th class="place">#</th>${heading('name', 'Repository', `class="${view === 'compact' ? 'line' : 'repo'}"`)}${shownColumns.map(({ id, name, kind, isText }) => isText ? `<th class="${kind}" data-column="${id}">${name}</th>` : heading(id, name, `class="${kind}" data-column="${id}"`)).join('')}`
+}
+
+// Default columns make room for the picked ones before the table has to scroll sideways.
+const fitTable = () => {
+  const frame = $('frame')
+  const isTooWide = () => frame.firstElementChild.offsetWidth > frame.clientWidth + 1
+
+  frame.classList.remove('is-wide', ...SPARE.map(id => `no-${id}`))
+  for (const id of SPARE) if (isTooWide()) frame.classList.add(`no-${id}`)
+  frame.classList.toggle('is-wide', isTooWide())
+}
+
+const drawColumnMenu = () => {
+  $('columns-pick').hidden = view === 'cards'
+  $('columns').setAttribute('aria-expanded', columnsOpen)
+  $('column-menu').hidden = !columnsOpen
+  if (view === 'cards' || !columnsOpen) return
+
+  const { order, on } = picks[view]
+
+  $('columns-reset').hidden = order.length === 0 && Object.keys(on).length === 0
+  $('column-items').innerHTML = possibleColumns().map((id, index, ids) => {
+    const { name, title = name } = COLUMNS[id]
+    const nudge = (step, sign, isLast) => `<button type="button" class="nudge" data-do="${step}" aria-label="Move ${title} ${step}"${isLast ? ' disabled' : ''}>${sign}</button>`
+
+    return `<div class="column-item" data-column="${id}"><span class="grip" aria-hidden="true"></span><button type="button" class="facet-item" role="checkbox" aria-checked="${isVisible(id)}" data-do="toggle"${id === activeSort() ? ' disabled title="Always shown while the list is sorted by it"' : ''}><span class="tick"></span><span class="facet-label">${title}</span></button>${nudge('up', '↑', index === 0)}${nudge('down', '↓', index === ids.length - 1)}</div>`
+  }).join('')
+}
+
+const drawRows = () => {
   const visible = list.slice(0, shown)
-  const heading = (id, name, kind) => `<th class="${kind}" aria-sort="${id === current ? down ? 'descending' : 'ascending' : 'none'}"><button type="button" data-sort="${id}">${name}${id === current ? `<span aria-hidden="true">${down ? '↓' : '↑'}</span>` : ''}</button></th>`
 
   for (const button of document.querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', button.dataset.view === view)
   $('grid').hidden = view !== 'cards' || list.length === 0
   $('frame').hidden = view === 'cards' || list.length === 0
   $('frame').className = `frame is-${view}`
-  $('grid').innerHTML = view === 'cards' ? visible.map(i => cardOf(i, shownColumns)).join('') : ''
-  $('head').innerHTML = `<th class="place">#</th>${heading('name', 'Repository', view === 'compact' ? 'line' : 'repo')}${view === 'compact' ? '<th class="kind">Kind</th>' : ''}${shownColumns.map(({ id, name }) => heading(id, name, `number col-${id}${id === current ? ' is-sorted' : ''}`)).join('')}`
-  $('rows').innerHTML = view === 'cards' ? '' : visible.map((i, index) => rowOf(i, index + 1, shownColumns)).join('')
   $('empty').hidden = list.length > 0
   $('more').hidden = list.length <= shown
   $('more').textContent = `Show ${Math.min(PAGE, list.length - shown)} more of ${full.format(list.length - shown)}`
+
+  if (view === 'cards') {
+    $('grid').innerHTML = visible.map(cardOf).join('')
+    $('rows').innerHTML = ''
+  } else {
+    const shownColumns = columns()
+
+    drawHead(shownColumns)
+    $('grid').innerHTML = ''
+    $('rows').innerHTML = visible.map((i, index) => rowOf(i, index + 1, shownColumns)).join('')
+    fitTable()
+  }
+  drawColumnMenu()
 }
 
 const drawTabs = () => {
@@ -379,6 +452,75 @@ const pickTab = id => {
 const stickyTop = () => parseFloat(getComputedStyle($('tabs')).top)
 const markStuck = () => $('tabs').classList.toggle('is-stuck', $('tabs').getBoundingClientRect().top <= stickyTop())
 
+const saveColumns = pick => {
+  picks[view] = pick
+  try { localStorage.setItem(pickKey(view), JSON.stringify(pick)) } catch {}
+  drawRows()
+}
+
+const placeColumn = (id, target, after) => {
+  const order = everyColumn().filter(one => one !== id)
+
+  order.splice(order.indexOf(target) + Number(after), 0, id)
+  saveColumns({ ...picks[view], order })
+}
+
+const showColumns = visible => {
+  columnsOpen = visible
+  drawColumnMenu()
+  if (visible) $('column-items').querySelector('button:enabled').focus()
+}
+
+const dragToMove = (area, axis) => {
+  let hasDragged = false
+
+  // The click that ends a drag would otherwise sort by the column or hide it.
+  area.addEventListener('click', event => { if (hasDragged && event.detail > 0) event.stopPropagation() }, true)
+  area.addEventListener('pointerdown', down => {
+    hasDragged = false
+    const item = down.target.closest('[data-column]')
+    if (item === null || down.button !== 0) return
+
+    const [at, start, size] = axis === 'x' ? ['clientX', 'left', 'width'] : ['clientY', 'top', 'height']
+    let drop = null
+
+    const clearMarks = () => { for (const one of area.querySelectorAll('.drop-before, .drop-after')) one.classList.remove('drop-before', 'drop-after') }
+    const move = event => {
+      if (drop === null && Math.abs(event[at] - down[at]) < 5) return
+      if (drop === null) {
+        area.setPointerCapture(event.pointerId)
+        item.classList.add('is-moving')
+      }
+
+      const items = [...area.querySelectorAll('[data-column]')].filter(one => one.offsetWidth > 0)
+      const next = items.find(one => {
+        const box = one.getBoundingClientRect()
+
+        return event[at] < box[start] + box[size] / 2
+      })
+
+      drop = { target: next ?? items.at(-1), after: next === undefined }
+      clearMarks()
+      if (drop.target !== item) drop.target.classList.add(drop.after ? 'drop-after' : 'drop-before')
+    }
+    const end = event => {
+      area.removeEventListener('pointermove', move)
+      area.removeEventListener('pointerup', end)
+      area.removeEventListener('pointercancel', end)
+      clearMarks()
+      item.classList.remove('is-moving')
+      if (drop === null) return
+
+      hasDragged = true
+      if (event.type === 'pointerup' && drop.target !== item) placeColumn(item.dataset.column, drop.target.dataset.column, drop.after)
+    }
+
+    area.addEventListener('pointermove', move)
+    area.addEventListener('pointerup', end)
+    area.addEventListener('pointercancel', end)
+  })
+}
+
 const showSorts = visible => {
   sortOpen = visible
   drawBar()
@@ -470,6 +612,30 @@ const listen = () => {
     if (tab !== null) pickTab(tab.dataset.tab)
   })
   addEventListener('scroll', markStuck, { passive: true })
+  addEventListener('resize', debounce(() => { if (view !== 'cards') { fitTable(); drawColumnMenu() } }, 120))
+
+  $('columns').addEventListener('click', () => showColumns(!columnsOpen))
+  $('column-items').addEventListener('click', event => {
+    const button = event.target.closest('[data-do]')
+    if (button === null) return
+    const step = button.dataset.do
+    const { column: id } = button.closest('[data-column]').dataset
+    const ids = possibleColumns()
+
+    if (step === 'toggle') saveColumns({ ...picks[view], on: { ...picks[view].on, [id]: !isVisible(id) } })
+    else placeColumn(id, ids[ids.indexOf(id) + (step === 'up' ? -1 : 1)], step === 'down')
+
+    const item = $('column-items').querySelector(`[data-column="${id}"]`)
+    ;(item.querySelector(`[data-do="${step}"]:enabled`) ?? item.querySelector('button:enabled')).focus()
+  })
+  $('columns-reset').addEventListener('click', () => {
+    saveColumns({ order: [], on: {} })
+    $('column-items').querySelector('button:enabled').focus()
+  })
+  dragToMove($('column-items'), 'y')
+  dragToMove($('head'), 'x')
+  // Redrawing the menu detaches the clicked button, so its old path has to be asked.
+  document.addEventListener('click', event => { if (columnsOpen && !event.composedPath().includes($('columns-pick'))) showColumns(false) })
 
   $('head').addEventListener('click', event => {
     const button = event.target.closest('[data-sort]')
@@ -507,6 +673,10 @@ const listen = () => {
       if (sortOpen) {
         showSorts(false)
         $('sort').focus()
+      }
+      if (columnsOpen) {
+        showColumns(false)
+        $('columns').focus()
       }
     }
     if (event.key !== '/' || event.target.closest('input')) return
