@@ -4,13 +4,11 @@ import { graphql } from './github.mjs'
 import { mostWatched, numbersQuery, withNumbers } from './numbers.mjs'
 
 const FILE = 'results/repos.json'
-const LARGEST = 8000
-const RISING = 2000
 const BATCH = 100
 
 const started = Date.now()
 const collection = JSON.parse(await readFile(FILE, 'utf8'))
-const watched = mostWatched(collection.repos, started, LARGEST, RISING)
+const watched = mostWatched(collection.repos, started)
 const fresh = new Map()
 
 // GitHub allows about 60 seconds of answering time a minute, so asking for several batches at once would not be faster.

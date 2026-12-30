@@ -48,6 +48,22 @@ export const graphql = async (query, variables = {}) => {
   throw new Error(`GitHub GraphQL: ${reason}`)
 }
 
+// Every repository costs one request, so a run ends early instead of using up what other work with the same token needs.
+export const starHistory = async name => {
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const response = await fetch(`https://api.github.com/repos/${name}/stargazers/history?per_page=6`, { headers, signal: AbortSignal.timeout(30_000) }).catch(() => null)
+    const isSpent = Number(response?.headers.get('x-ratelimit-remaining')) < Number(response?.headers.get('x-ratelimit-limit')) / 5
+    const wait = Number(response?.headers.get('retry-after'))
+
+    if (response?.ok) return { history: await response.json(), isSpent }
+    if (response !== null && (isSpent || (response.status < 500 && !wait))) return { history: null, isSpent }
+
+    await pause(wait || 2 * attempt)
+  }
+
+  return { history: null, isSpent: false }
+}
+
 export const each = async (items, work, parallel) => {
   const results = new Array(items.length)
   let next = 0

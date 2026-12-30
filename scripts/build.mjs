@@ -28,15 +28,20 @@ const snapshots = (await readdir('data/history')).map(file => ({ file, day: dayO
 const gains = {}
 
 for (const [span, { back, slack }] of Object.entries(GAINS)) {
-  const near = snapshots.filter(({ day }) => Math.abs(today - back - day) <= slack).sort((a, b) => Math.abs(today - back - a.day) - Math.abs(today - back - b.day))[0]
-  if (near === undefined) continue
+  const near = snapshots.filter(({ day }) => Math.abs(today - back - day) <= slack).sort((a, b) => Math.abs(today - back - a.day) - Math.abs(today - back - b.day))
+  if (near.length === 0) continue
 
-  const before = await readJson(`data/history/${near.file}`)
-  gains[span] = repos.map(({ id, stars, nightly = stars }) => before[id] === undefined ? null : nightly - before[id])
+  // Days before the first collection only hold the most watched repositories, so the others take the next day that has them.
+  const days = await Promise.all(near.map(({ file }) => readJson(`data/history/${file}`)))
+  gains[span] = repos.map(({ id, stars, nightly = stars }) => {
+    const before = days.find(day => day[id] !== undefined)
+
+    return before === undefined ? null : nightly - before[id]
+  })
 }
 
 // Repositories found without signing in lack these numbers.
-const extras = Object.fromEntries(['closed', 'commits'].filter(key => repos.some(repo => Number.isInteger(repo[key]))).map(key => [key, repos.map(repo => repo[key])]))
+const extras = Object.fromEntries(['closed', 'commits', 'weekly'].filter(key => repos.some(repo => (repo[key] ?? null) !== null)).map(key => [key, repos.map(repo => repo[key])]))
 
 const core = {
   collected,

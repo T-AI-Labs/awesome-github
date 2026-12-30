@@ -5,6 +5,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "collect": "node scripts/collect.mjs",
+    "trends": "node scripts/trends.mjs",
     "refresh": "node scripts/refresh.mjs",
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs public",

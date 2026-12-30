@@ -63,6 +63,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: npm run collect
 
+      # The list is complete without the trends, so it is published even if they fail.
+      - name: Look up star histories and weekly commits
+        if: steps.collect.outcome == 'success'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run trends
+
       - name: Refresh the numbers
         id: refresh
         if: env.REFRESH == 'true' && steps.collect.outcome == 'skipped'
