@@ -3,7 +3,6 @@ import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepa
 const DAY = 86_400_000
 const PAGE = 48
 const AUTOMATIC = PAGE * 6
-const LIVE_FOR = 3 * 3_600_000
 const SHORT = 8
 const ROW_TAGS = 4
 const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
@@ -465,15 +464,12 @@ const drawBar = () => {
   }).join('')
 }
 
-const drawLive = () => {
-  const passed = Date.now() - Date.parse(data.refreshed)
-  const minutes = Math.round(passed / 60_000)
+const drawUpdated = () => {
+  const minutes = Math.round((Date.now() - Date.parse(data.refreshed)) / 60_000)
   const ago = minutes < 1 ? 'just now' : minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.round(minutes / 60), 'hour')
-  const isLive = passed < LIVE_FOR
 
-  $('live').classList.toggle('is-live', isLive)
-  $('live').innerHTML = isLive ? `<b>Live</b> · ${ago}` : new Date(data.refreshed).toLocaleDateString('en-US', { dateStyle: 'medium' })
-  $('live').title = `Stars, forks, open issues and last pushes of the 10,000 most watched repositories are from ${new Date(data.refreshed).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, all others from last night.`
+  $('updated').textContent = `Updated ${ago}`
+  $('updated').title = `Stars, forks, open issues and last pushes of the 10,000 most watched repositories are from ${new Date(data.refreshed).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}, all others from last night.`
 }
 
 const update = ({ keepShown = false } = {}) => {
@@ -818,8 +814,8 @@ try {
   $('collected').textContent = `Collected on ${data.collected.slice(0, 10)}.`
   listen()
   update()
-  drawLive()
-  setInterval(drawLive, 30_000)
+  drawUpdated()
+  setInterval(drawUpdated, 30_000)
 
   addText(data, await text)
   keepFocus(() => update({ keepShown: true }))

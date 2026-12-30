@@ -96,15 +96,9 @@ button { cursor: pointer; }
 .top-links { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .top-link { margin-right: 12px; font-size: 13.5px; white-space: nowrap; text-decoration: none; color: var(--ink-2); }
 .top-link:hover { color: var(--ink); }
-.live { display: flex; align-items: center; gap: 0.35em; margin: 0 10px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default; }
-.live:empty { display: none; }
-.live::before { content: ""; width: 7px; height: 7px; margin-right: 4px; border-radius: 50%; background: var(--muted); }
-.live b { font-weight: 650; color: var(--accent-ink); }
-.is-live::before { background: var(--accent-ink); animation: beat 2s ease-out infinite; }
-@keyframes beat {
-  from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-ink) 50%, transparent); }
-  to { box-shadow: 0 0 0 9px transparent; }
-}
+.updated { display: flex; align-items: center; margin: 0 10px 0 0; font-size: 12.5px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; cursor: default; }
+.updated:empty { display: none; }
+.updated::before { content: ""; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--muted); }
 .icon-button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px; padding: 0 8px; font-size: 13px; text-decoration: none; border: 1px solid var(--line); border-radius: 9px; background: none; color: var(--ink-2); }
 .icon-button:hover { border-color: var(--line-strong); color: var(--ink); }
 
@@ -326,7 +320,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
   .how-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  .live, .search ~ .top-links .top-link { display: none; }
+  .updated, .search ~ .top-links .top-link { display: none; }
   .hero-link { display: inline; }
   .shop { display: block; }
   .filters-open { display: inline-block; }
@@ -363,6 +357,5 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse { display: none; }
-  .is-live::before { animation: none; }
   .facets { transition: none; }
 }
