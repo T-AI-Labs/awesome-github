@@ -79,10 +79,11 @@ for (const [name, json] of Object.entries(files)) {
 }
 
 // Browsers keep files for ten minutes after a release. A shared version keeps old and new ones from mixing.
-const page = Object.fromEntries(await Promise.all(['index.html', 'app.js', 'engine.js', 'style.css', 'pulse.js'].map(async file => [file, await readFile(`site/${file}`, 'utf8')])))
+const page = Object.fromEntries(await Promise.all(['index.html', 'how.html', 'app.js', 'engine.js', 'style.css', 'pulse.js', 'theme.js', 'favicon.svg'].map(async file => [file, await readFile(`site/${file}`, 'utf8')])))
 const version = versionOf([...Object.values(files), ...Object.values(page)])
 
-await writeFile('public/index.html', addVersion(page['index.html'], ['style.css', 'data/core.json', 'app.js', 'pulse.js'], version))
+await writeFile('public/index.html', addVersion(page['index.html'], ['favicon.svg', 'style.css', 'data/core.json', 'theme.js', 'app.js', 'pulse.js'], version))
+await writeFile('public/how.html', addVersion(page['how.html'], ['favicon.svg', 'style.css', 'theme.js'], version))
 await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js'], version))
 
 const untagged = core.tagged.filter(tags => tags.length === 0).length

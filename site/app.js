@@ -792,12 +792,6 @@ const listen = () => {
   })
 }
 
-$('theme').addEventListener('click', () => {
-  const isDark = getComputedStyle(document.documentElement).colorScheme === 'dark'
-  document.documentElement.dataset.theme = isDark ? 'light' : 'dark'
-  try { localStorage.setItem('theme', document.documentElement.dataset.theme) } catch {}
-})
-
 const load = async name => {
   const response = await fetch(`data/${name}.json${new URL(import.meta.url).search}`)
   if (!response.ok) throw new Error(`${name}.json: HTTP ${response.status}`)
