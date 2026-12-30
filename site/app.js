@@ -1,4 +1,4 @@
-import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, rangesOf, search, SORTS, sortsFor, spanOf } from './engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, rangesOf, search, SORTS, sortsFor, spanOf, suggestTopics } from './engine.js'
 
 const DAY = 86_400_000
 const PAGE = 50
@@ -30,6 +30,7 @@ let view = 'list'
 let columnsOpen = false
 let kinds = []
 let tabsShowKinds = null
+let topicText = ''
 const loadedOwners = new Set()
 const open = new Set()
 const shut = new Set(['license', 'forks', 'issues', 'platform'])
@@ -349,6 +350,19 @@ const listFacet = (key, name, values) => {
   return section(key, name, filters[key].size > 0, visible.map(({ value, label, count }) => option(key, value, label, count, filters[key].has(value))).join('') + more)
 }
 
+const topicOptions = () => {
+  if (counts.topic === undefined) return '<p class="facet-note">Loading topics…</p>'
+
+  const suggested = suggestTopics(data, counts.topic, topicText, SHORT)
+  const picked = filters.topic === '' ? [] : [{ topic: filters.topic, count: counts.topic[data.topicAt.get(filters.topic)] ?? 0 }]
+  const items = [...picked, ...suggested.filter(({ topic }) => topic !== filters.topic)].slice(0, SHORT)
+
+  return items.map(({ topic, count }) => option('topic', topic, topic, count, topic === filters.topic, 'radio')).join('') + (suggested.length === 0 ? '<p class="facet-note">No such topic in these results.</p>' : '')
+}
+
+const topicFacet = () => section('topic', 'Topic', filters.topic !== '', `<input class="facet-search" id="topic-search" type="search" value="${escape(topicText)}" placeholder="Find a topic" aria-label="Find a topic" aria-controls="topic-options" autocomplete="off" spellcheck="false">
+  <div id="topic-options">${topicOptions()}</div>`)
+
 const showRange = (key, positions) => {
   const { steps } = ranges()[key]
   const [from, to] = positions
@@ -384,6 +398,7 @@ const drawFacets = () => {
 
   $('facet-list').innerHTML = [
     kind, area,
+    topicFacet(),
     ...slidersOf(['stars', 'gained', 'pushed', 'created']),
     listFacet('language', 'Language', named('language', data.languages, languageName)),
     platform,
@@ -439,6 +454,7 @@ const clear = key => {
   if (key === 'flags') Object.assign(filters, { archived: '', fork: '' })
   else filters[key] = empty[key]
   if (key === 'q') $('search').value = ''
+  if (key === 'topic') topicText = ''
 }
 
 const toggle = (key, value) => {
@@ -546,8 +562,13 @@ const showFilters = visible => {
 }
 
 const keepFocus = work => {
-  const { id, dataset: { pick, value, fold, open: more, range } } = document.activeElement
+  const { id, selectionStart, selectionEnd, dataset: { pick, value, fold, open: more, range } } = document.activeElement
   work()
+  if (id === 'topic-search') {
+    $(id).focus({ preventScroll: true })
+    $(id).setSelectionRange(selectionStart, selectionEnd)
+    return
+  }
   const target = range !== undefined ? `#${id}` : pick !== undefined ? `[data-pick="${pick}"][data-value="${CSS.escape(value)}"]` : fold !== undefined ? `[data-fold="${fold}"]` : more !== undefined ? `[data-open="${more}"]` : null
   if (target !== null) $('facet-list').querySelector(target)?.focus({ preventScroll: true })
 }
@@ -574,7 +595,13 @@ const listen = () => {
   })
   const positionsIn = input => ['from', 'to'].map(side => Number($(`range-${input.dataset.range}-${side}`).value))
   $('facet-list').addEventListener('input', event => {
-    const { id, dataset: { range: key } } = event.target
+    const { id, value, dataset: { range: key } } = event.target
+    if (id === 'topic-search') {
+      topicText = value
+      $('topic-options').innerHTML = topicOptions()
+      return
+    }
+
     const [low, high] = positionsIn(event.target)
     if (low >= high) event.target.value = id.endsWith('-from') ? high - 1 : low + 1
 
@@ -587,8 +614,18 @@ const listen = () => {
   })
   $('facet-list').addEventListener('change', event => {
     const key = event.target.dataset.range
+    if (key === undefined) return
 
     filters[key] = limitsOf(ranges()[key].steps, positionsIn(event.target))
+    keepFocus(update)
+  })
+
+  $('facet-list').addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.target.id !== 'topic-search' || topicText.trim() === '' || counts.topic === undefined) return
+    const [best] = suggestTopics(data, counts.topic, topicText, 1)
+    if (best === undefined) return
+
+    filters.topic = best.topic
     keepFocus(update)
   })
 
@@ -682,7 +719,7 @@ const listen = () => {
   })
   document.addEventListener('click', event => { if (sortOpen && !event.target.closest('#sort-pick')) showSorts(false) })
   $('more').addEventListener('click', () => { shown += PAGE; drawRows() })
-  $('reset').addEventListener('click', () => { filters = emptyFilters(); $('search').value = ''; update() })
+  $('reset').addEventListener('click', () => { filters = emptyFilters(); $('search').value = topicText = ''; update() })
   $('facets-open').addEventListener('click', () => showFilters(true))
   for (const id of ['facets-close', 'facets-done', 'scrim']) $(id).addEventListener('click', () => showFilters(false))
 
@@ -739,7 +776,7 @@ try {
   update()
 
   addText(data, await text)
-  update({ keepShown: true })
+  keepFocus(() => update({ keepShown: true }))
 } catch (error) {
   $('count').textContent = 'The list could not be loaded. Reload the page to try again.'
   throw error

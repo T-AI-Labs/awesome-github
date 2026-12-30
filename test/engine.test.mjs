@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, search, sortsFor, spanOf } from '../site/engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, search, sortsFor, spanOf, suggestTopics } from '../site/engine.js'
 
 const day = date => Date.parse(date) / 86_400_000
 
@@ -54,6 +54,23 @@ test('a filter counts its own values as if it were not set', () => {
   assert.deepEqual([...counts.language], [2, 1, 1])
   assert.deepEqual([...counts.license], [1, 0])
   assert.equal(counts.kind[0], 1)
+})
+
+test('topics count what the other filters leave, whether or not one is picked', () => {
+  assert.deepEqual([...find().counts.topic], [1])
+  assert.deepEqual([...find({ topic: 'unknown' }).counts.topic], [1])
+  assert.deepEqual([...find({ language: new Set(['Rust']) }).counts.topic], [0])
+  assert.equal(search(prepare(core), { ...emptyFilters(), topic: 'cache' }).counts.topic, undefined)
+})
+
+test('topic suggestions start with the exact name, then beginnings of words, then the rest', () => {
+  const topics = ['typescript', 'script', 'script-runner', 'user-script', 'go', 'unused-script']
+  const suggest = (typed, limit = 8) => suggestTopics({ total: 100, text: { topics } }, [90, 1, 3, 7, 50, 0], typed, limit)
+
+  assert.deepEqual(suggest('script').map(({ topic }) => topic), ['script', 'user-script', 'script-runner', 'typescript'])
+  assert.deepEqual(suggest(' User Script '), [{ topic: 'user-script', count: 7 }])
+  assert.deepEqual(suggest('', 2).map(({ topic }) => topic), ['typescript', 'go'])
+  assert.deepEqual(suggest('nothing'), [])
 })
 
 test('ranges, dates and flags', () => {
