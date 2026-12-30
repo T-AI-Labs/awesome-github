@@ -29,6 +29,7 @@ let sortOpen = false
 let view = 'list'
 let columnsOpen = false
 let kinds = []
+let tabsShowKinds = null
 const loadedOwners = new Set()
 const open = new Set()
 const shut = new Set(['license', 'forks', 'issues', 'platform'])
@@ -307,6 +308,13 @@ const drawRows = () => {
   drawColumnMenu()
 }
 
+const markTabEnds = () => {
+  const { scrollLeft, clientWidth, scrollWidth } = $('tabs-row')
+
+  $('tabs-back').hidden = scrollLeft < 2
+  $('tabs-on').hidden = scrollLeft + clientWidth > scrollWidth - 2
+}
+
 const drawTabs = () => {
   const row = $('tabs-row')
   const scrolled = row.scrollLeft
@@ -318,7 +326,12 @@ const drawTabs = () => {
   }).join('')
 
   const { offsetLeft, offsetWidth } = row.querySelector('[aria-pressed="true"]')
-  row.scrollLeft = Math.min(Math.max(scrolled, offsetLeft + offsetWidth + 40 - row.clientWidth), offsetLeft - 40)
+  const shownKinds = [...filters.kind].join()
+
+  // Other filters redraw the row too, and must not undo where the visitor has scrolled it.
+  row.scrollLeft = shownKinds === tabsShowKinds ? scrolled : Math.min(Math.max(scrolled, offsetLeft + offsetWidth + 64 - row.clientWidth), offsetLeft - 64)
+  tabsShowKinds = shownKinds
+  markTabEnds()
 }
 
 const section = (id, name, isActive, body) => `<section class="facet${shut.has(id) && !isActive ? ' is-shut' : ''}">
@@ -611,8 +624,15 @@ const listen = () => {
     const tab = event.target.closest('[data-tab]')
     if (tab !== null) pickTab(tab.dataset.tab)
   })
+  $('tabs-row').addEventListener('scroll', markTabEnds, { passive: true })
+  for (const [id, step] of [['tabs-back', -1], ['tabs-on', 1]]) $(id).addEventListener('click', () => $('tabs-row').scrollBy({ left: step * $('tabs-row').clientWidth * 0.75, behavior: 'smooth' }))
   addEventListener('scroll', markStuck, { passive: true })
-  addEventListener('resize', debounce(() => { if (view !== 'cards') { fitTable(); drawColumnMenu() } }, 120))
+  addEventListener('resize', debounce(() => {
+    markTabEnds()
+    if (view === 'cards') return
+    fitTable()
+    drawColumnMenu()
+  }, 120))
 
   $('columns').addEventListener('click', () => showColumns(!columnsOpen))
   $('column-items').addEventListener('click', event => {

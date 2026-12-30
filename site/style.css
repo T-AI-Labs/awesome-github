@@ -112,6 +112,14 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .tabs.is-stuck::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -1px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); }
 .tabs-row { display: flex; min-width: 0; gap: 2px; padding: 3px; border-radius: 9px; background: var(--surface-2); overflow-x: auto; scrollbar-width: none; }
 .tabs-row:empty { display: none; }
+.tabs-arrow { position: absolute; display: grid; place-items: center; width: 36px; height: 34px; padding: 0; border: 0; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); }
+.tabs-arrow:hover { color: var(--ink); }
+.tabs-arrow::before { content: ""; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; }
+#tabs-back { left: 0; }
+#tabs-back::before { left: 100%; background: linear-gradient(90deg, var(--surface-2), transparent); }
+#tabs-on { right: 0; }
+#tabs-on::before { right: 100%; background: linear-gradient(270deg, var(--surface-2), transparent); }
+@media (hover: none) { .tabs-arrow { display: none; } }
 .tab { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 5px 11px; border: 0; border-radius: 6px; background: none; font-size: 13px; font-weight: 500; line-height: 1.4; white-space: nowrap; color: var(--ink-2); }
 .tab small { font: 500 11px var(--mono); letter-spacing: -0.02em; color: var(--muted); }
 .tab:hover { color: var(--ink); }
