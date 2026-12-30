@@ -265,6 +265,9 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .ranking td.is-sorted { font-weight: 600; color: var(--ink); }
 .ranking i { font-style: normal; color: var(--muted); }
 .gain { font-weight: 600; color: var(--accent-ink); }
+.spark { display: block; margin-left: auto; color: var(--accent); }
+.spark rect { fill: currentColor; }
+.spark .is-zero { fill: var(--line-strong); }
 .ranking .repo { width: 100%; }
 .ranking .place { width: 1%; padding-right: 4px; font: 12px var(--mono); text-align: right; color: var(--muted); }
 .entry { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
@@ -287,6 +290,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .line-text { margin-left: 9px; color: var(--muted); }
 .is-compact .text { font-size: 12px; }
 .is-compact .number { font-size: 12.5px; }
+.is-compact .spark { width: auto; height: 15px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-top: 12px; }
 .card { display: flex; flex-direction: column; gap: 9px; min-width: 0; padding: 15px 16px 11px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: border-color 0.15s; }
 .card:hover { border-color: var(--line-strong); }
@@ -315,11 +319,10 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .bottom-links a { color: var(--ink-2); font-weight: 600; text-decoration: none; }
 .bottom-links a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 
-.no-issues .col-issues:not(.is-sorted, .is-picked), .no-created .col-created:not(.is-sorted, .is-picked), .no-commits .col-commits:not(.is-sorted, .is-picked), .no-month .col-month:not(.is-sorted, .is-picked) { display: none; }
-@media (max-width: 1480px) { .col-issues:not(.is-sorted, .is-picked) { display: none; } }
-@media (max-width: 1380px) { .col-created:not(.is-sorted, .is-picked) { display: none; } }
-@media (max-width: 1300px) { .col-commits:not(.is-sorted, .is-picked) { display: none; } }
-@media (max-width: 1240px) { .col-month:not(.is-sorted, .is-picked) { display: none; } }
+.no-forks .col-forks:not(.is-sorted, .is-picked), .no-month .col-month:not(.is-sorted, .is-picked), .no-commits .col-commits:not(.is-sorted, .is-picked) { display: none; }
+@media (max-width: 1400px) { .col-forks:not(.is-sorted, .is-picked) { display: none; } }
+@media (max-width: 1279px) { .col-month:not(.is-sorted, .is-picked) { display: none; } }
+@media (max-width: 1180px) { .col-commits:not(.is-sorted, .is-picked) { display: none; } }
 @media (max-width: 1100px) { .col-kind:not(.is-picked) { display: none; } }
 @media (max-width: 1000px) {
   body { --beside: 0px; }

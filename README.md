@@ -7,8 +7,8 @@ Search, filter and sort every GitHub repository from 1,000 stars, with tags and 
 <a href="https://t-ai-labs.github.io/awesome-github/"><img src="site/og.jpg" width="880" alt="The Awesome GitHub site: filters on the left and a ranked table of repositories with stars, forks and last push"></a>
 
 - **Tags** for type (library, command line tool, server, UI component, agent skill, game, …), category (databases, security, AI, …) and platform, derived from the name, the description and the topics.
-- **Tabs** for each type of repository, and **filters** for type, category, GitHub topics, platform, language, license, archived repositories and forks, and sliders for stars, new stars, last push, year of creation, forks and open issues.
-- **Sort orders** such as trending, commits in the last 12 weeks, stars per day since creation, open and closed issues, forks per star and size. Trending today, this week and this month need daily snapshots from that long ago. Once there is a week of them, the list opens with this week's trending.
+- **Tabs** for each type of repository, and **filters** for type, category, GitHub topics, platform, language, license, archived repositories and forks, and sliders for stars, new stars this week and this month, last push, year of creation, forks and open issues.
+- **Sort orders** such as trending, commits in the last 12 weeks, stars per day since creation, open and closed issues, forks per star and size. The list opens with this week's trending.
 - **Views**: cards, a list with descriptions, or a compact table with one line per repository. Both tables let you choose, drag and reorder their columns, and the browser remembers it.
 - Every search has its own address, so it can be bookmarked and shared.
 
@@ -35,13 +35,16 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 |---|---|
 | `scripts/slices.mjs` | GitHub's search returns at most 1,000 results, so the stars are split into ranges, and very full ranges into dates of creation. |
 | `scripts/collect.mjs` | Fetches every range and writes `results/repos.json` and the day's stars to `data/history/`. |
+| `scripts/trends.mjs` | Looks up the star history and the weekly commits of the most watched repositories. |
 | `scripts/refresh.mjs` | Updates the numbers of the most watched repositories in `results/repos.json`. |
 | `scripts/progress.mjs` | Keeps the finished ranges in `results/progress/`, so an interrupted run can continue. |
 | `data/tags.json` | The tags and the topics, words and exceptions that lead to them. |
 | `scripts/build.mjs` | Adds tags and star gains and writes the compact lists the site loads. |
 | `site/engine.js` | Search, filters, counts and sort orders. |
 
-The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. Several times a day it refreshes stars, forks, open issues and last pushes of the 8,000 repositories with the most stars and the 2,000 others that grow fastest. A push builds the site from the last collection.
+The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/`, looks up the weekly commits and publishes the site. Several times a day it refreshes stars, forks, open issues and last pushes of the 8,000 repositories with the most stars and the 2,000 others that grow fastest. A push builds the site from the last collection.
+
+Star gains compare the daily snapshots in `data/history/`, which began on December 30, 2026. For the same 10,000 repositories, the 30 days before come from GitHub's star history, which costs one request per repository. All others get their gains once the snapshots reach back a week and a month.
 
 A few organizations, such as Shopify and LinkedIn, only allow known IP addresses for requests with a token. Their public repositories are read without one, through GitHub's public search. It has no commits or closed issues, so these repositories come last in those sort orders, and their open issues include pull requests. The log of each run says how many there are.
 

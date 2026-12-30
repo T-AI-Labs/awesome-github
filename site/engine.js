@@ -1,7 +1,7 @@
 const DAY = 86_400_000
 
 export const FACETS = ['kind', 'area', 'platform', 'language', 'license']
-export const RANGES = ['stars', 'gained', 'pushed', 'created', 'forks', 'issues']
+export const RANGES = ['stars', 'gained', 'gainedMonth', 'pushed', 'created', 'forks', 'issues']
 export const SPANS = ['week', 'day', 'month']
 
 const STEPS = {
@@ -14,7 +14,8 @@ const STEPS = {
 
 const maskOf = (tags, group, tagged) => tagged.reduce((mask, tag) => tags[tag].group === group ? mask | 1 << tags[tag].bit : mask, 0)
 
-const rangeOf = (values, steps) => ({ values, steps, buckets: Uint8Array.from(values, value => Math.max(0, steps.findLastIndex(step => value >= step))) })
+// Unknown values get a place after the last step, so they only count while the range has no limits.
+const rangeOf = (values, steps) => ({ values, steps, buckets: Uint8Array.from(values, value => value === null ? steps.length : Math.max(0, steps.findLastIndex(step => value >= step))) })
 
 // A range covers the steps from one position up to the next, and the position after the last step has no limit.
 export const positionsOf = (steps, [min, max]) => {
@@ -47,7 +48,8 @@ export const prepare = core => {
     thisYear,
     ranges: {
       stars: rangeOf(core.stars, STEPS.stars),
-      gained: Object.fromEntries(Object.entries(core.gains).map(([span, gains]) => [span, rangeOf(gains.map(gain => gain ?? 0), STEPS.gained)])),
+      ...(core.gains.week === undefined ? {} : { gained: rangeOf(core.gains.week, STEPS.gained) }),
+      ...(core.gains.month === undefined ? {} : { gainedMonth: rangeOf(core.gains.month, STEPS.gained) }),
       pushed: rangeOf(core.pushed.map(day => Math.max(0, today - day)), STEPS.pushed),
       created: rangeOf(years, Array.from({ length: thisYear - firstYear + 1 }, (_, index) => firstYear + index)),
       forks: rangeOf(core.forks, STEPS.forks),
@@ -75,6 +77,7 @@ export const emptyFilters = () => ({
   license: new Set(),
   stars: [null, null],
   gained: [null, null],
+  gainedMonth: [null, null],
   pushed: [null, null],
   created: [null, null],
   forks: [null, null],
@@ -83,12 +86,10 @@ export const emptyFilters = () => ({
   fork: ''
 })
 
-const inRange = (value, [min, max]) => (min === null || value >= min) && (max === null || value <= max)
+const inRange = (value, [min, max]) => value !== null && (min === null || value >= min) && (max === null || value <= max)
 const flagFits = (choice, isSet) => choice === '' || (choice === 'only') === isSet
 
 export const spanOf = (data, sort) => data.gains[sort] === undefined ? SPANS.find(span => data.gains[span] !== undefined) : sort
-
-export const rangesOf = (data, span) => Object.fromEntries(RANGES.map(key => [key, key === 'gained' ? data.ranges.gained[span] : data.ranges[key]]).filter(([, range]) => range !== undefined))
 
 const facetTests = (data, filters) => ({
   ...Object.fromEntries(data.groups.map(({ id }) => {
@@ -100,12 +101,12 @@ const facetTests = (data, filters) => ({
   license: filters.license.size === 0 ? null : i => filters.license.has(data.licenses[data.license[i]])
 })
 
-export const search = (data, filters, span) => {
+export const search = (data, filters) => {
   const terms = filters.q.toLowerCase().split(/\s+/).filter(Boolean)
   const texts = data.texts ?? data.lowerNames
   const topics = [...filters.topic].map(topic => data.topicAt?.get(topic))
   const tests = facetTests(data, filters)
-  const ranges = Object.entries(rangesOf(data, span))
+  const ranges = Object.entries(data.ranges)
   const found = []
   const counts = {
     anyKind: 0,
@@ -115,7 +116,7 @@ export const search = (data, filters, span) => {
     language: new Uint32Array(data.languages.length),
     license: new Uint32Array(data.licenses.length),
     topic: data.text === undefined ? undefined : new Uint32Array(data.text.topics.length),
-    ...Object.fromEntries(ranges.map(([key, { steps }]) => [key, new Uint32Array(steps.length)]))
+    ...Object.fromEntries(ranges.map(([key, { steps }]) => [key, new Uint32Array(steps.length + 1)]))
   }
 
   const count = (facet, i) => {

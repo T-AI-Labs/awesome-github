@@ -106,8 +106,8 @@ test('a range counts its own steps as if it were not set', () => {
   const { found, counts } = find({ stars: [5000, null] })
 
   assert.deepEqual(names(found), ['acme/redis', 'tools/fast'])
-  assert.deepEqual([...counts.stars], [1, 1, 2, 0, 0, 0, 0])
-  assert.deepEqual([...counts.forks], [0, 2, 0, 0, 0])
+  assert.deepEqual([...counts.stars], [1, 1, 2, 0, 0, 0, 0, 0])
+  assert.deepEqual([...counts.forks], [0, 2, 0, 0, 0, 0])
 })
 
 test('slider positions and limits belong together', () => {
@@ -129,8 +129,17 @@ test('trending follows the snapshots there are', () => {
   assert.deepEqual([spanOf(data, 'stars'), spanOf(trending, 'stars'), spanOf(trending, 'day'), spanOf(trending, 'month')], [undefined, 'week', 'day', 'week'])
   assert.deepEqual(order(trending, emptyFilters(), every, 'week', false), [1, 2, 0, 3])
   assert.deepEqual(order(trending, emptyFilters(), every, 'week', true), [0, 2, 1, 3])
-  assert.deepEqual(search(trending, { ...emptyFilters(), gained: [10, null] }, 'week').found, [1, 2])
-  assert.deepEqual([...search(trending, emptyFilters(), 'week').counts.gained], [2, 1, 1, 0, 0])
+})
+
+test('new stars of the week and the month have a range each', () => {
+  const trending = prepare({ ...core, gains: { week: [-5, 150, 20, null], month: [0, 1500, 20, null] } })
+  const foundWith = changes => search(trending, { ...emptyFilters(), ...changes }).found
+
+  assert.deepEqual(foundWith({ gained: [10, null] }), [1, 2])
+  assert.deepEqual(foundWith({ gainedMonth: [1000, null] }), [1])
+  assert.deepEqual(foundWith({ gained: [null, 9] }), [0])
+  assert.deepEqual(foundWith({}), [0, 1, 2, 3])
+  assert.deepEqual([...search(trending, emptyFilters()).counts.gained], [1, 1, 1, 0, 0, 1])
   assert.equal(search(data, { ...emptyFilters(), gained: [10, null] }).found.length, 4)
 })
 

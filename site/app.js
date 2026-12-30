@@ -1,14 +1,13 @@
-import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, rangesOf, search, SORTS, sortsFor, spanOf, suggestTopics } from './engine.js'
+import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, search, SORTS, sortsFor, spanOf, suggestTopics } from './engine.js'
 
 const DAY = 86_400_000
 const PAGE = 48
 const AUTOMATIC = PAGE * 6
 const SHORT = 8
 const FLAG_NAMES = { archived: 'Archived', fork: 'Forks' }
-const SPAN_NAMES = { day: 'today', week: 'this week', month: 'this month' }
 const AGE_NAMES = { 1: '1 day', 7: '1 week', 30: '1 month', 90: '3 months', 365: '1 year' }
 const URL_NAMES = { language: 'lang' }
-const SPARE = ['issues', 'created', 'commits', 'month']
+const SPARE = ['forks', 'month', 'commits']
 const VIEWS = ['cards', 'list', 'compact']
 const LISTS = ['kind', 'area', 'platform', 'language', 'license']
 
@@ -42,10 +41,15 @@ const licenseName = value => ({ '': 'No license', NOASSERTION: 'Other license' }
 const tagName = id => data.tags.find(tag => tag.id === id)?.name ?? id
 const activeSort = () => sortsFor(data, filters).some(([id]) => id === sort) ? sort : defaultSort(data, filters)
 const activeSpan = () => spanOf(data, activeSort())
-const ranges = () => rangesOf(data, activeSpan())
 
 const amount = (min, max, unit) => `${max === null ? `${short.format(min)}+` : min === null ? `under ${short.format(max + 1)}` : `${short.format(min)}–${short.format(max + 1)}`} ${unit}`
 const days = count => AGE_NAMES[count] ?? `${count} days`
+
+const newStars = span => ({
+  title: () => `New stars ${span}`,
+  presets: () => [['10+', 10, null], ['100+', 100, null], ['1K+', 1000, null], ['10K+', 10_000, null]],
+  label: (min, max) => `${amount(min, max, 'new stars')} ${span}`
+})
 
 const RANGE_TEXTS = {
   stars: {
@@ -53,17 +57,14 @@ const RANGE_TEXTS = {
     presets: () => [['5K+', 5000, null], ['10K+', 10_000, null], ['50K+', 50_000, null], ['100K+', 100_000, null]],
     label: (min, max) => amount(min, max, 'stars')
   },
-  gained: {
-    title: () => `New stars ${SPAN_NAMES[activeSpan()]}`,
-    presets: () => [['10+', 10, null], ['100+', 100, null], ['1K+', 1000, null], ['10K+', 10_000, null]],
-    label: (min, max) => `${amount(min, max, 'new stars')} ${SPAN_NAMES[activeSpan()]}`
-  },
+  gained: newStars('this week'),
+  gainedMonth: newStars('this month'),
   pushed: {
-    title: () => 'Last push',
+    title: () => 'Updated',
     any: 'Any time',
     presets: () => [['Past day', null, 0], ['Past week', null, 6], ['Past month', null, 29], ['Past 3 months', null, 89], ['Past year', null, 364], ['Over a year ago', 365, null]],
     tick: step => ({ 0: 'Now', 1: '1d', 7: '1w', 30: '1m', 90: '3m', 365: '1y' })[step],
-    label: (min, max) => `Last push ${max === null ? `over ${days(min)} ago` : min === null ? `within ${days(max + 1)}` : `${days(min)} to ${days(max + 1)} ago`}`
+    label: (min, max) => `Updated ${max === null ? `over ${days(min)} ago` : min === null ? `within ${days(max + 1)}` : `${days(min)} to ${days(max + 1)} ago`}`
   },
   created: {
     title: () => 'Created',
@@ -135,9 +136,19 @@ const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10)
 const perDay = value => value >= 10 ? full.format(Math.round(value)) : value.toFixed(1)
 
 const numberOf = value => value === null ? '<i>–</i>' : `<span title="${full.format(value)}">${short.format(value)}</span>`
-const gainOf = value => value === null ? '<i>new</i>' : `<b class="gain">${value > 0 ? '+' : ''}${short.format(value)}</b>`
+const gainOf = value => value === null ? '<i title="No star history yet">–</i>' : `<b class="gain">${value > 0 ? '+' : ''}${short.format(value)}</b>`
 const dayOf = (day, text) => `<span title="${dateOf(day)}">${text}</span>`
 const sizeOf = size => `${short.format(size < 1000 ? size : size < 1e6 ? size / 1000 : size / 1e6)} ${size < 1000 ? 'KB' : size < 1e6 ? 'MB' : 'GB'}`
+const barsOf = (weeks, commits) => {
+  const top = Math.max(...weeks, 1)
+  const bars = weeks.map((count, index) => {
+    const height = count === 0 ? 2 : Math.max(3, count / top * 24)
+
+    return `<rect x="${(index * 6.5).toFixed(1)}" y="${(24 - height).toFixed(1)}" width="4.5" height="${height.toFixed(1)}" rx="1.2"${count === 0 ? ' class="is-zero"' : ''}/>`
+  })
+
+  return `<svg class="spark" viewBox="0 0 76 24" width="76" height="24" role="img"><title>${full.format(commits)} commits in 12 weeks</title>${bars.join('')}</svg>`
+}
 const textOf = text => text === '' ? '<i>–</i>' : `<span title="${escape(text)}">${escape(text)}</span>`
 const tagsOf = (i, group) => textOf(data.tagged[i].map(index => data.tags[index]).filter(tag => tag.group === group).map(({ name }) => name).join(', '))
 
@@ -151,7 +162,7 @@ const COLUMNS = {
   week: { name: 'This week', title: 'New stars this week', cell: i => gainOf(data.gains.week[i]) },
   month: { name: 'This month', title: 'New stars this month', cell: i => gainOf(data.gains.month[i]) },
   perday: { name: 'Stars/day', title: 'Stars per day', cell: i => perDay(data.perDay[i]) },
-  commits: { name: 'Commits', title: 'Commits in 12 weeks', cell: i => numberOf(data.commits[i]) },
+  commits: { name: 'Activity', cell: i => data.weekly?.[i] ? barsOf(data.weekly[i], data.commits[i]) : numberOf(data.commits[i]) },
   forks: { name: 'Forks', cell: i => numberOf(data.forks[i]) },
   forkrate: { name: 'Forks/star', title: 'Forks per star', cell: i => (data.forks[i] / data.stars[i]).toFixed(2) },
   issues: { name: 'Issues', title: 'Open issues', cell: i => numberOf(data.issues[i]) },
@@ -159,7 +170,7 @@ const COLUMNS = {
   allissues: { name: 'All issues', cell: i => numberOf(data.closed[i] === null ? null : data.issues[i] + data.closed[i]) },
   created: { name: 'Created', cell: i => dayOf(data.created[i], data.years[i]) },
   size: { name: 'Size', cell: i => sizeOf(data.size[i]) },
-  pushed: { name: 'Last push', cell: i => dayOf(data.pushed[i], age(data.pushed[i])) }
+  pushed: { name: 'Updated', cell: i => dayOf(data.pushed[i], age(data.pushed[i])) }
 }
 
 // The prefix matters: awesome-agents runs on the same origin and stores its own columns there.
@@ -181,7 +192,7 @@ const possibleColumns = () => {
 
   return everyColumn().filter(id => COLUMNS[id].isText || sorts.includes(id))
 }
-const isDefault = id => ['stars', 'week', 'month', 'commits', 'forks', 'issues', 'created', 'pushed', view === 'compact' && 'kind', ...(data.gains.week === undefined ? ['day', 'perday'] : [])].includes(id)
+const isDefault = id => ['stars', 'week', 'month', 'commits', 'forks', 'pushed', view === 'compact' && 'kind', ...(data.gains.week === undefined ? ['day', 'perday'] : [])].includes(id)
 const isShown = id => id === activeSort() || (picks[view].on[id] ?? isDefault(id))
 // A narrow window leaves out some default columns, and the menu shows what the table really has.
 const isVisible = id => isShown(id) && (list.length === 0 || $('rows').querySelector(`.col-${id}`).offsetWidth > 0)
@@ -388,14 +399,15 @@ const topicFacet = () => section('topic', 'Topic', filters.topic.size > 0, `<inp
   <div id="topic-options">${topicOptions()}</div>`)
 
 const showRange = (key, positions) => {
-  const { steps } = ranges()[key]
+  const { steps } = data.ranges[key]
   const [from, to] = positions
+  const isAny = from === 0 && to === steps.length
 
   return {
     from: from / steps.length,
     to: to / steps.length,
     label: rangeLabel(key, limitsOf(steps, positions)),
-    count: full.format(counts[key].slice(from, to).reduce((sum, count) => sum + count, 0))
+    count: full.format(counts[key].slice(from, isAny ? undefined : to).reduce((sum, count) => sum + count, 0))
   }
 }
 
@@ -415,15 +427,15 @@ const rangeFacet = (key, { steps }) => {
 const drawFacets = () => {
   const tagFacets = data.groups.map(({ id, name }) => listFacet(id, name, data.tags.filter(tag => tag.group === id).map(tag => ({ value: tag.id, label: tag.name, count: counts[id][tag.bit] }))))
   const named = (key, values, label) => values.map((value, index) => ({ value, label: label(value), count: counts[key][index] }))
-  const sliders = Object.entries(ranges()).map(([key, range]) => [key, rangeFacet(key, range)])
+  const sliders = Object.entries(data.ranges).map(([key, range]) => [key, rangeFacet(key, range)])
   const slidersOf = keys => sliders.filter(([key]) => keys.includes(key)).map(([, html]) => html)
   const flags = section('flags', 'Archived and forks', filters.archived !== '' || filters.fork !== '', Object.entries(FLAG_NAMES).flatMap(([key, label]) => [option(key, 'hide', `Hide ${label.toLowerCase()}`, undefined, filters[key] === 'hide', 'radio'), option(key, 'only', `Only ${label.toLowerCase()}`, undefined, filters[key] === 'only', 'radio')]).join(''))
   const [kind, area, platform] = tagFacets
 
   $('facet-list').innerHTML = [
     kind, area,
+    ...slidersOf(['stars', 'gained', 'gainedMonth', 'pushed', 'created']),
     topicFacet(),
-    ...slidersOf(['stars', 'gained', 'pushed', 'created']),
     listFacet('language', 'Language', named('language', data.languages, languageName)),
     platform,
     listFacet('license', 'License', named('license', data.licenses, licenseName)),
@@ -436,7 +448,7 @@ const chipsOf = () => [
   ...(filters.q === '' ? [] : [['q', '', `“${filters.q}”`]]),
   ...[...filters.topic].map(topic => ['topic', topic, `Topic: ${topic}`]),
   ...LISTS.flatMap(key => [...filters[key]].map(value => [key, value, key === 'language' ? languageName(value) : key === 'license' ? licenseName(value) : tagName(value)])),
-  ...Object.keys(ranges()).filter(isSet).map(key => [key, '', rangeLabel(key, filters[key])]),
+  ...Object.keys(data.ranges).filter(isSet).map(key => [key, '', rangeLabel(key, filters[key])]),
   ...Object.keys(FLAG_NAMES).filter(key => filters[key] !== '').map(key => [key, '', `${filters[key] === 'hide' ? 'No' : 'Only'} ${FLAG_NAMES[key].toLowerCase()}`])
 ]
 
@@ -468,7 +480,7 @@ const drawUpdated = () => {
 }
 
 const update = ({ keepShown = false } = {}) => {
-  const result = search(data, filters, activeSpan())
+  const result = search(data, filters)
 
   counts = result.counts
   list = order(data, filters, result.found, activeSort(), reversed)
@@ -654,7 +666,7 @@ const listen = () => {
     const key = event.target.dataset.range
     if (key === undefined) return
 
-    filters[key] = limitsOf(ranges()[key].steps, positionsIn(event.target))
+    filters[key] = limitsOf(data.ranges[key].steps, positionsIn(event.target))
     keepFocus(update)
   })
 
