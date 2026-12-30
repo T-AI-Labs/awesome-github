@@ -2,12 +2,16 @@
 
 Search, filter and sort every GitHub repository from 1,000 stars, with tags and sort orders that GitHub's own search does not have.
 
-- **Tags** for kind (library, command line tool, game, …), area (databases, security, AI, …) and platform, derived from the name, the description and the topics.
+**[Open the site →](https://t-ai-labs.github.io/awesome-github/)**
+
+<a href="https://t-ai-labs.github.io/awesome-github/"><img src="site/og.jpg" width="880" alt="The Awesome GitHub site: filters on the left and a ranked table of repositories with stars, forks and last push"></a>
+
+- **Tags** for kind (library, command line tool, server, UI component, agent skill, game, …), area (databases, security, AI, …) and platform, derived from the name, the description and the topics.
 - **Filters** for language, license, stars, forks, open issues, year of creation, last push, archived repositories and forks.
 - **Sort orders** such as stars per day since creation, forks per star and size. Stars gained per day, week and month appear once there are enough daily snapshots.
 - Every view has its own address, so it can be bookmarked and shared.
 
-It is a static site: the browser loads the whole list once and does the rest itself.
+It is a static site: the browser loads the whole list once and does the rest itself. The list is collected again every night.
 
 ## Run it
 
@@ -35,6 +39,16 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 | `scripts/build.mjs` | Adds tags and star gains and writes the compact lists the site loads. |
 | `site/engine.js` | Search, filters, counts and sort orders. |
 
-Tags follow fixed rules, so some are wrong or missing. To improve them, change `data/tags.json` and run `npm run build`.
+The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. A push builds the site from the last collection.
+
+## Tags
+
+Tags follow fixed rules, so some are wrong or missing. A tag applies when one of its topics or words fits. Its `weak` signs only count when the repository would otherwise have no tag in that group.
+
+To improve them, change `data/tags.json` and run `npm run build`, or [report a wrong tag](https://github.com/T-AI-Labs/awesome-github/issues/new?template=wrong-tag.yml).
+
+## License
+
+The code is under the [MIT license](LICENSE). Names and descriptions of the repositories belong to their authors.
 
 Not affiliated with, endorsed by or sponsored by GitHub.

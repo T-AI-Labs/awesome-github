@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 
 import { each, graphql } from './github.mjs'
 import { begin, finish, resume, saveSlice } from './progress.mjs'
@@ -8,6 +8,7 @@ const minStars = Number(process.env.MIN_STARS) || 1000
 const PAGE = 50
 const PARALLEL = 8
 const PROGRESS = 'results/progress'
+const KEEP_DAYS = 40
 
 const COUNT = 'query($q: String!) { search(query: $q, type: REPOSITORY, first: 1) { repositoryCount } }'
 const REPOS = `query($q: String!, $after: String) {
@@ -102,3 +103,7 @@ await mkdir('data/history', { recursive: true })
 await writeFile('results/repos.json', JSON.stringify({ collected, minStars, repos: sorted }))
 await writeFile(`data/history/${collected.slice(0, 10)}.json`, JSON.stringify(Object.fromEntries(sorted.map(({ id, stars }) => [id, stars]))))
 await finish(PROGRESS)
+
+for (const file of await readdir('data/history')) {
+  if (Date.now() - Date.parse(file.slice(0, 10)) > KEEP_DAYS * 86_400_000) await rm(`data/history/${file}`)
+}
