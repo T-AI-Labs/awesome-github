@@ -1,7 +1,8 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 
-import { each, graphql } from './github.mjs'
+import { each, graphql, hiddenOwners } from './github.mjs'
 import { begin, finish, resume, saveSlice } from './progress.mjs'
+import { publicRepos, queriesFor } from './public.mjs'
 import { queryOf, SEARCH_LIMIT, slicesFor } from './slices.mjs'
 
 const minStars = Number(process.env.MIN_STARS) || 1000
@@ -93,9 +94,22 @@ await each(missing, async ({ slice, index }) => {
   if (++done % 10 === 0) console.log(`${done} of ${slices.length} slices, ${repos.size} repositories, ${Math.round((Date.now() - started) / 1000)} s`)
 }, PARALLEL)
 
+if (hidden > 0) {
+  const signedIn = repos.size
+
+  try {
+    for (const query of queriesFor(hiddenOwners, minStars)) {
+      for (const repo of await publicRepos(query)) repos.set(repo.id, repo)
+    }
+  } catch (error) {
+    console.log(error.message)
+  }
+
+  console.log(`${hidden} repositories were hidden by ${hiddenOwners.size} organizations, ${repos.size - signedIn} of them found without signing in`)
+}
+
 const share = repos.size / expected
 console.log(`${repos.size} of ${expected} repositories (${(share * 100).toFixed(1)} %) in ${Math.round((Date.now() - started) / 1000)} s`)
-if (hidden > 0) console.log(`${hidden} repositories were hidden by their organization`)
 if (share < 0.98) {
   await finish(PROGRESS)
   throw new Error('Too many repositories are missing, the last collection stays in place')

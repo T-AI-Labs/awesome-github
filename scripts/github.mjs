@@ -17,6 +17,8 @@ const send = async body => {
 // Some organizations block unknown addresses such as GitHub's own runners. Their entries are null, the others are complete.
 const isHidden = ({ type, message }) => type === 'FORBIDDEN' || message.includes('IP allow list')
 
+export const hiddenOwners = new Set()
+
 export const graphql = async (query, variables = {}) => {
   const body = JSON.stringify({ query, variables })
   let reason
@@ -25,7 +27,14 @@ export const graphql = async (query, variables = {}) => {
     const response = await send(body)
     const answer = response?.ok ? await response.json().catch(() => null) : null
 
-    if (answer?.data && (answer.errors ?? []).every(isHidden)) return answer.data
+    if (answer?.data && (answer.errors ?? []).every(isHidden)) {
+      for (const { message } of answer.errors ?? []) {
+        const owner = /the `([^`]+)` organization has an IP allow list/.exec(message)?.[1]
+        if (owner) hiddenOwners.add(owner)
+      }
+
+      return answer.data
+    }
 
     reason = answer?.errors?.map(error => error.message).join('; ') ?? `HTTP ${response?.status ?? 'connection lost'}`
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 process.env.GITHUB_TOKEN = 'test'
-const { graphql } = await import('../scripts/github.mjs')
+const { graphql, hiddenOwners } = await import('../scripts/github.mjs')
 
 const answers = (t, ...bodies) => t.mock.method(globalThis, 'fetch', async () => {
   const { headers, ...body } = bodies.shift()
@@ -22,6 +22,7 @@ test('entries an organization hides do not spoil the others', async t => {
 
   assert.deepEqual(await graphql('query'), data)
   assert.equal(fetches.mock.callCount(), 1)
+  assert.deepEqual([...hiddenOwners], ['x'])
 })
 
 test('an incomplete answer for any other reason is asked for again', async t => {
