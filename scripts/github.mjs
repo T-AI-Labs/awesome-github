@@ -14,6 +14,9 @@ const send = async body => {
   }
 }
 
+// Some organizations block unknown addresses such as GitHub's own runners. Their entries are null, the others are complete.
+const isHidden = ({ type, message }) => type === 'FORBIDDEN' || message.includes('IP allow list')
+
 export const graphql = async (query, variables = {}) => {
   const body = JSON.stringify({ query, variables })
   let reason
@@ -22,12 +25,13 @@ export const graphql = async (query, variables = {}) => {
     const response = await send(body)
     const answer = response?.ok ? await response.json().catch(() => null) : null
 
-    if (answer?.data && !answer.errors) return answer.data
+    if (answer?.data && (answer.errors ?? []).every(isHidden)) return answer.data
 
     reason = answer?.errors?.map(error => error.message).join('; ') ?? `HTTP ${response?.status ?? 'connection lost'}`
 
-    const limited = response?.status === 403 || response?.status === 429 || answer?.errors?.some(error => error.type === 'RATE_LIMITED')
-    const untilReset = response?.headers.get('x-ratelimit-remaining') === '0' ? Number(response.headers.get('x-ratelimit-reset')) - Date.now() / 1000 + 1 : 60
+    const spent = response?.headers.get('x-ratelimit-remaining') === '0'
+    const limited = spent || response?.status === 403 || response?.status === 429 || reason.includes('rate limit')
+    const untilReset = spent ? Number(response.headers.get('x-ratelimit-reset')) - Date.now() / 1000 + 1 : 60
 
     await pause(limited ? Number(response.headers.get('retry-after')) || Math.max(1, untilReset) : 2 * attempt)
   }

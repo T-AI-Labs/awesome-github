@@ -71,6 +71,7 @@ else console.log(`Continuing the last run, ${finished.size} slices are already t
 const repos = new Map([...finished.values()].flat().map(repo => [repo.id, repo]))
 const missing = slices.map((slice, index) => ({ slice, index })).filter(({ index }) => !finished.has(index))
 let done = finished.size
+let hidden = 0
 
 await each(missing, async ({ slice, index }) => {
   const found = []
@@ -79,7 +80,10 @@ await each(missing, async ({ slice, index }) => {
   do {
     const { search } = await graphql(REPOS, { q: queryOf(slice), after })
 
-    for (const node of search.nodes) if (node?.databaseId) found.push(toRepo(node))
+    for (const node of search.nodes) {
+      if (node?.databaseId) found.push(toRepo(node))
+      else hidden++
+    }
     after = search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null
   } while (after !== null)
 
@@ -91,6 +95,7 @@ await each(missing, async ({ slice, index }) => {
 
 const share = repos.size / expected
 console.log(`${repos.size} of ${expected} repositories (${(share * 100).toFixed(1)} %) in ${Math.round((Date.now() - started) / 1000)} s`)
+if (hidden > 0) console.log(`${hidden} repositories were hidden by their organization`)
 if (share < 0.98) {
   await finish(PROGRESS)
   throw new Error('Too many repositories are missing, the last collection stays in place')
