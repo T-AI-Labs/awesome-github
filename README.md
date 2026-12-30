@@ -42,7 +42,7 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 
 The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/` and publishes the site. A push builds the site from the last collection.
 
-A few organizations, such as Shopify and LinkedIn, only allow known IP addresses. GitHub's own servers are not among them, so these repositories are missing on the site. The log of each run says how many.
+A few organizations, such as Shopify and LinkedIn, only allow known IP addresses for requests with a token. Their public repositories are read without one, through GitHub's public search. It has no commits or closed issues, so these repositories come last in those sort orders, and their open issues include pull requests. The log of each run says how many there are.
 
 ## Tags
 
