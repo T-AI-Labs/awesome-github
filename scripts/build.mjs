@@ -5,6 +5,7 @@ import { compile, tagsOf } from './tags.mjs'
 import { addVersion, versionOf } from './version.mjs'
 
 const DAY = 86_400_000
+const SITE = 'https://t-ai-labs.github.io/awesome-github/'
 const GAINS = { day: { back: 1, slack: 0 }, week: { back: 7, slack: 1 }, month: { back: 30, slack: 3 } }
 
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
@@ -89,6 +90,12 @@ const version = versionOf([...Object.values(files), ...Object.values(page)])
 
 await writeFile('public/index.html', addVersion(page['index.html'], ['favicon.svg', 'style.css', 'data/core.json', 'theme.js', 'menu.js', 'app.js', 'pulse.js'], version))
 await writeFile('public/how.html', addVersion(page['how.html'], ['favicon.svg', 'style.css', 'theme.js', 'menu.js'], version))
+await writeFile('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>${SITE}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>
+  <url><loc>${SITE}how.html</loc></url>
+</urlset>
+`)
 await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js'], version))
 
 const untagged = core.tagged.filter(tags => tags.length === 0).length
