@@ -311,6 +311,19 @@ main { max-width: 1720px; margin: 0 auto; padding: 0 24px; }
 .how h2 { margin: 0 0 6px; font-size: 15px; }
 .how article p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .how article a { color: var(--accent-ink); }
+.lists { --stick: var(--top); }
+.lists h1 { margin: 6px 0 0; font: 600 24px/1.35 var(--mono); letter-spacing: -0.045em; }
+.lists h2 { margin: 26px 0 0; font-size: 15px; }
+.lists .how-intro { max-width: 90ch; margin-bottom: 0; }
+.lists .how-intro a { color: var(--accent-ink); font-weight: 600; }
+.crumbs { margin-top: 22px; font-size: 12.5px; color: var(--muted); }
+.crumbs a { color: var(--ink-2); }
+.rising, .list-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.rising li, .list-links li { padding: 5px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.rising .gain { margin-left: 5px; font-family: var(--mono); font-size: 12.5px; }
+.list-links a { color: var(--ink); font-weight: 600; text-decoration: none; }
+.list-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.list-links small { font: 12px var(--mono); color: var(--muted); }
 .how-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
 
 .bottom { max-width: 1720px; margin: 40px auto 0; padding: 18px 24px 32px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }

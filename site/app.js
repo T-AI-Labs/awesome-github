@@ -1,6 +1,6 @@
 import { addText, defaultSort, emptyFilters, limitsOf, order, positionsOf, prepare, RANGES, search, SORTS, sortsFor, spanOf, suggestTopics } from './engine.js'
+import { agoOf, barsOf, dateOf, escape, full, gainOf, initialsOf, numberOf, short } from './format.js'
 
-const DAY = 86_400_000
 const PAGE = 48
 const AUTOMATIC = PAGE * 6
 const SHORT = 8
@@ -12,9 +12,6 @@ const VIEWS = ['cards', 'list', 'compact']
 const LISTS = ['kind', 'area', 'platform', 'language', 'license']
 
 const $ = id => document.getElementById(id)
-const escape = text => String(text).replace(/[&<>"']/g, sign => `&#${sign.charCodeAt(0)};`)
-const full = new Intl.NumberFormat('en-US')
-const short = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 const relative = new Intl.RelativeTimeFormat('en')
 const debounce = (work, wait) => { let timer; return (...values) => { clearTimeout(timer); timer = setTimeout(() => work(...values), wait) } }
 
@@ -121,34 +118,11 @@ const writeUrl = () => {
   history.replaceState(null, '', query === '' ? location.pathname : `?${query}`)
 }
 
-const age = day => {
-  const days = data.today - day
-
-  if (days <= 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 31) return `${days} days ago`
-  if (days < 365) return `${Math.floor(days / 30.4)} mo ago`
-
-  return `${Math.floor(days / 365.25) || 1} y ago`
-}
-
-const dateOf = day => new Date(day * DAY).toISOString().slice(0, 10)
+const age = day => agoOf(data.today - day)
 const perDay = value => value >= 10 ? full.format(Math.round(value)) : value.toFixed(1)
 
-const numberOf = value => value === null ? '<i>–</i>' : `<span title="${full.format(value)}">${short.format(value)}</span>`
-const gainOf = value => value === null ? '<i title="No star history yet">–</i>' : `<b class="gain">${value > 0 ? '+' : ''}${short.format(value)}</b>`
 const dayOf = (day, text) => `<span title="${dateOf(day)}">${text}</span>`
 const sizeOf = size => `${short.format(size < 1000 ? size : size < 1e6 ? size / 1000 : size / 1e6)} ${size < 1000 ? 'KB' : size < 1e6 ? 'MB' : 'GB'}`
-const barsOf = (weeks, commits) => {
-  const top = Math.max(...weeks, 1)
-  const bars = weeks.map((count, index) => {
-    const height = count === 0 ? 2 : Math.max(3, count / top * 24)
-
-    return `<rect x="${(index * 6.5).toFixed(1)}" y="${(24 - height).toFixed(1)}" width="4.5" height="${height.toFixed(1)}" rx="1.2"${count === 0 ? ' class="is-zero"' : ''}/>`
-  })
-
-  return `<svg class="spark" viewBox="0 0 76 24" width="76" height="24" role="img"><title>${full.format(commits)} commits in 12 weeks</title>${bars.join('')}</svg>`
-}
 const textOf = text => text === '' ? '<i>–</i>' : `<span title="${escape(text)}">${escape(text)}</span>`
 const tagsOf = (i, group) => textOf(data.tagged[i].map(index => data.tags[index]).filter(tag => tag.group === group).map(({ name }) => name).join(', '))
 
@@ -201,12 +175,6 @@ const columns = () => possibleColumns().filter(isShown).map(id => ({
   id,
   kind: `${COLUMNS[id].isText ? 'text' : 'number'} col-${id}${id === activeSort() ? ' is-sorted' : ''}${picks[view].on[id] ? ' is-picked' : ''}`
 }))
-
-const initialsOf = name => {
-  const words = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean)
-
-  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? name).slice(0, 2)).toUpperCase()
-}
 
 const partsOf = i => {
   const name = data.names[i]

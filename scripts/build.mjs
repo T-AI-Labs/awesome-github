@@ -1,11 +1,11 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 
+import { pagesOf, SITE } from './pages.mjs'
 import { compile, tagsOf } from './tags.mjs'
 import { addVersion, versionOf } from './version.mjs'
 
 const DAY = 86_400_000
-const SITE = 'https://t-ai-labs.github.io/awesome-github/'
 const GAINS = { day: { back: 1, slack: 0 }, week: { back: 7, slack: 1 }, month: { back: 30, slack: 3 } }
 
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
@@ -85,18 +85,26 @@ for (const [name, json] of Object.entries(files)) {
 }
 
 // Browsers keep files for ten minutes after a release. A shared version keeps old and new ones from mixing.
-const page = Object.fromEntries(await Promise.all(['index.html', 'how.html', 'app.js', 'engine.js', 'style.css', 'pulse.js', 'theme.js', 'menu.js', 'favicon.svg'].map(async file => [file, await readFile(`site/${file}`, 'utf8')])))
+const page = Object.fromEntries(await Promise.all(['index.html', 'how.html', 'app.js', 'engine.js', 'format.js', 'style.css', 'pulse.js', 'theme.js', 'menu.js', 'favicon.svg'].map(async file => [file, await readFile(`site/${file}`, 'utf8')])))
 const version = versionOf([...Object.values(files), ...Object.values(page)])
 
 await writeFile('public/index.html', addVersion(page['index.html'], ['favicon.svg', 'style.css', 'data/core.json', 'theme.js', 'menu.js', 'app.js', 'pulse.js'], version))
-await writeFile('public/how.html', addVersion(page['how.html'], ['favicon.svg', 'style.css', 'theme.js', 'menu.js'], version))
+const shell = addVersion(page['how.html'], ['favicon.svg', 'style.css', 'theme.js', 'menu.js'], version)
+await writeFile('public/how.html', shell)
+
+const lists = pagesOf(shell, { core, text, topics: new Map(groups.flatMap(({ tags }) => tags.map(tag => [tag.id, tag.topics]))) })
+for (const { path, html } of lists) {
+  await mkdir(`public/${path}`, { recursive: true })
+  await writeFile(`public/${path}index.html`, html)
+}
 await writeFile('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>
   <url><loc>${SITE}how.html</loc></url>
+${lists.map(({ path }) => `  <url><loc>${SITE}${path}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>`).join('\n')}
 </urlset>
 `)
-await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js'], version))
+await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js', './format.js'], version))
 
 const untagged = core.tagged.filter(tags => tags.length === 0).length
-console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}`)
+console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}, ${lists.length} list pages`)
