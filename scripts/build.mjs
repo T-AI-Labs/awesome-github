@@ -4,6 +4,7 @@ import { gzipSync } from 'node:zlib'
 import { pagesOf, SITE } from './pages.mjs'
 import { compile, tagsOf } from './tags.mjs'
 import { addVersion, versionOf } from './version.mjs'
+import { yearPageOf } from './year.mjs'
 
 const DAY = 86_400_000
 const GAINS = { day: { back: 1, slack: 0 }, week: { back: 7, slack: 1 }, month: { back: 30, slack: 3 } }
@@ -92,8 +93,9 @@ await writeFile('public/index.html', addVersion(page['index.html'], ['favicon.sv
 const shell = addVersion(page['how.html'], ['favicon.svg', 'style.css', 'theme.js', 'menu.js'], version)
 await writeFile('public/how.html', shell)
 
-const lists = pagesOf(shell, { core, text, topics: new Map(groups.flatMap(({ tags }) => tags.map(tag => [tag.id, tag.topics]))) })
-for (const { path, html } of lists) {
+const source = { core, text, topics: new Map(groups.flatMap(({ tags }) => tags.map(tag => [tag.id, tag.topics]))), themes: await readJson('data/topics.json') }
+const pages = [yearPageOf(shell, source), ...pagesOf(shell, source)]
+for (const { path, html } of pages) {
   await mkdir(`public/${path}`, { recursive: true })
   await writeFile(`public/${path}index.html`, html)
 }
@@ -101,10 +103,10 @@ await writeFile('public/sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>${SITE}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>
   <url><loc>${SITE}how.html</loc></url>
-${lists.map(({ path }) => `  <url><loc>${SITE}${path}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>`).join('\n')}
+${pages.map(({ path }) => `  <url><loc>${SITE}${path}</loc><lastmod>${refreshed.slice(0, 10)}</lastmod></url>`).join('\n')}
 </urlset>
 `)
 await writeFile('public/app.js', addVersion(page['app.js'], ['./engine.js', './format.js'], version))
 
 const untagged = core.tagged.filter(tags => tags.length === 0).length
-console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}, ${lists.length} list pages`)
+console.log(`${repos.length} repositories, ${(100 - untagged / repos.length * 100).toFixed(1)} % with a tag, gains: ${Object.keys(gains).join(', ') || 'none yet'}, ${pages.length} static pages`)
