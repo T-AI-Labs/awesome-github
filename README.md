@@ -10,10 +10,21 @@ Search, filter and sort every GitHub repository from 1,000 stars, with tags and 
 - **Tabs** for each type of repository, and **filters** for type, category, GitHub topics, platform, language, license, archived repositories and forks, and sliders for stars, new stars this week and this month, last push, year of creation, forks and open issues.
 - **Sort orders** such as trending, commits in the last 12 weeks, stars per day since creation, open and closed issues, forks per star and size. The list opens with this week's trending.
 - **Views**: cards, a list with descriptions, or a compact table with one line per repository. Both tables let you choose, drag and reorder their columns, and the browser remembers it.
-- **[Top 100 lists](https://t-ai-labs.github.io/awesome-github/lists/)** for every type, category and larger language, as plain pages that search engines can read.
+- **[Top 100 lists](https://t-ai-labs.github.io/awesome-github/lists/)** for every type, category, larger language and 100 topics, as plain pages that search engines can read.
+- **[2026 in review](https://t-ai-labs.github.io/awesome-github/2026/)**: the new repositories of the year, and how many of them are about AI.
 - Every search has its own address, so it can be bookmarked and shared.
 
 It is a static site: the browser loads the whole list once and does the rest itself. The list is collected again every night, and the numbers of the 10,000 most watched repositories are refreshed several times a day.
+
+## Let your agent search the list
+
+The free `find-repos` skill lets Claude Code, Codex, Cursor and other agents search this list for you. It needs Node.js, but no account, no token and no key:
+
+```sh
+npx skills add T-AI-Labs/awesome-github --skill find-repos
+```
+
+Then ask for what you need, such as "find me a terminal file manager written in Rust" or "which security tools from 2026 grow fastest?".
 
 ## Run it
 
@@ -41,8 +52,10 @@ If collecting is interrupted, run it again within 6 hours of its start and it co
 | `scripts/progress.mjs` | Keeps the finished ranges in `results/progress/`, so an interrupted run can continue. |
 | `data/tags.json` | The tags and the topics, words and exceptions that lead to them. |
 | `scripts/build.mjs` | Adds tags and star gains and writes the compact lists the site loads. |
-| `scripts/pages.mjs` | Writes the top 100 lists. |
+| `scripts/pages.mjs` | Writes the top 100 lists. `data/topics.json` names the topics that get one, with their other spellings. |
+| `scripts/year.mjs` | Writes the look back at 2026. |
 | `site/engine.js` | Search, filters, counts and sort orders. |
+| `skills/find-repos` | The skill for agents, with a search script of its own. |
 
 The workflow in `.github/workflows/publish.yml` collects every night, commits the day's stars to `data/history/`, looks up the weekly commits and publishes the site. Several times a day it refreshes stars, forks, open issues and last pushes of the 8,000 repositories with the most stars and the 2,000 others that grow fastest. A push builds the site from the last collection.
 
